@@ -25,3 +25,9 @@ export function weekdayOf(d: ISODate): Weekday {
 export function daysBetween(a: ISODate, b: ISODate): number {
   return Math.round((parse(b).getTime() - parse(a).getTime()) / 86400000)
 }
+
+/** Date affichée à l'utilisateur : jj/mm/aaaa. */
+export function formatDateFR(d: ISODate): string {
+  const [y, m, day] = d.split('-')
+  return `${day}/${m}/${y}`
+}

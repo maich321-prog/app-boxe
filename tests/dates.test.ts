@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, daysBetween, toLocalISO, weekdayOf } from '../src/domain/dates'
+import { addDays, daysBetween, formatDateFR, toLocalISO, weekdayOf } from '../src/domain/dates'
 
 describe('dates', () => {
   it('toLocalISO uses local components, not UTC', () => {
@@ -14,5 +14,8 @@ describe('dates', () => {
   })
   it('daysBetween', () => {
     expect(daysBetween('2026-11-28', '2026-12-28')).toBe(30)
+  })
+  it('formatDateFR: jj/mm/aaaa', () => {
+    expect(formatDateFR('2026-12-05')).toBe('05/12/2026')
   })
 })

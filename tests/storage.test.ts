@@ -69,6 +69,13 @@ describe.each(Object.keys(factories))('Store contract (%s)', (kind) => {
     expect(await store.listLogs()).toEqual([])
   })
 
+  it('deletes events by id', async () => {
+    await store.saveEvent(event)
+    await store.saveEvent({ ...event, id: 'e2', type: 'blessure' })
+    await store.deleteEvent('e1')
+    expect((await store.listEvents()).map((e) => e.id)).toEqual(['e2'])
+  })
+
   it('export then import into an empty store restores the same data', async () => {
     const p = defaultProfile('2026-11-29')
     await store.saveProfile(p)

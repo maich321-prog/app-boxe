@@ -12,6 +12,7 @@ export interface Store {
   deleteLog(id: string): Promise<void>
   listEvents(): Promise<MedicalEvent[]>
   saveEvent(e: MedicalEvent): Promise<void>
+  deleteEvent(id: string): Promise<void>
   exportBackup(): Promise<string>
   importBackup(json: string): Promise<ImportResult>
 }
@@ -30,6 +31,7 @@ export async function createIdbStore(name: string = db.DEFAULT_DB_NAME): Promise
     deleteLog: (id) => db.deleteLog(d, id),
     listEvents: () => db.listEvents(d),
     saveEvent: (e) => db.saveEvent(d, e),
+    deleteEvent: (id) => db.deleteEvent(d, id),
     async exportBackup() {
       return serializeBackup(await db.readAll(d))
     },
@@ -81,6 +83,9 @@ export function createMemoryStore(seed: MemorySeed = {}): Store {
     listEvents: async () => sorted(events),
     saveEvent: async (e) => {
       events.set(e.id, structuredClone(e))
+    },
+    deleteEvent: async (id) => {
+      events.delete(id)
     },
     async exportBackup() {
       return serializeBackup({

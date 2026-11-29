@@ -80,6 +80,7 @@ export const saveLog = async (db: DB, l: SessionLog) => {
 }
 export const deleteLog = (db: DB, id: string) => db.delete('logs', id)
 export const listEvents = (db: DB) => db.getAll('events')
+export const deleteEvent = (db: DB, id: string) => db.delete('events', id)
 export const saveEvent = async (db: DB, e: MedicalEvent) => {
   await db.put('events', e)
 }

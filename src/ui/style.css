@@ -47,3 +47,4 @@ h2 { font-size: 1.15rem; margin: 20px 0 8px; }
 .dayclass.moyen { background: #f1c40f; color: #121418; }
 .dayclass.dur { background: #e67e22; color: #121418; }
 .dayclass.sommet { background: #e74c3c; color: #fff; }
+.events { list-style: none; padding: 0; margin: 0; }

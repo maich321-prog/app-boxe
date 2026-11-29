@@ -1,7 +1,8 @@
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
+import { formatDateFR } from '../domain/dates'
 import type { ClubSlot, MedicalEvent, Profile, Weekday } from '../domain/types'
-import { setLastBackupDate } from '../storage/backup'
-import { SAVE_ERROR, useStore } from './storeContext'
+import { parseBackup, setLastBackupDate } from '../storage/backup'
+import { LOAD_ERROR, SAVE_ERROR, useStore } from './storeContext'
 
 const DAYS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche']
 
@@ -24,6 +25,14 @@ const NUM_LABELS: Record<NumKey, string> = {
   roundSec: "Durée d'un round (secondes)",
   restSec: 'Repos entre rounds (secondes)',
 }
+
+/** Le format de combat n'est pas encore utilisé par les séances : champs visibles mais bloqués. */
+const SOON: ReadonlySet<NumKey> = new Set<NumKey>(['rounds', 'roundSec', 'restSec'])
+
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
+const DELETE_CONFIRM = 'Supprimer cet événement ? À utiliser seulement pour corriger une erreur.'
+const IMPORT_CONFIRM =
+  "Remplacer toutes tes données actuelles par ce fichier ? Ce qui n'est pas dans ce fichier sera perdu."
 
 function rawFrom(p: Profile): Record<NumKey, string> {
   return {
@@ -57,6 +66,17 @@ export function Settings({
   const [msg, setMsg] = useState<{ text: string; error: boolean } | null>(null)
   const [evType, setEvType] = useState<MedicalEvent['type']>('points')
   const [evDate, setEvDate] = useState(today)
+  const [events, setEvents] = useState<MedicalEvent[]>([])
+  const [evSaving, setEvSaving] = useState(false)
+
+  const reloadEvents = () =>
+    store.listEvents().then(
+      (all) => setEvents([...all].sort((a, b) => b.date.localeCompare(a.date))),
+      () => fail(LOAD_ERROR),
+    )
+  useEffect(() => {
+    reloadEvents()
+  }, [store])
 
   const ok = (text: string) => setMsg({ text, error: false })
   const fail = (text: string) => setMsg({ text, error: true })
@@ -67,10 +87,11 @@ export function Settings({
   const numField = (k: NumKey, inputMode: 'decimal' | 'numeric') => (
     <label class="field">
       {NUM_LABELS[k]}
+      {SOON.has(k) ? ' (bientôt)' : ''}
       <input
         type="text"
         inputMode={inputMode}
-       
+        disabled={SOON.has(k)}
         value={raw[k]}
         onInput={(e) => setRaw({ ...raw, [k]: e.currentTarget.value })}
       />
@@ -87,6 +108,12 @@ export function Settings({
         return
       }
       n[k] = v
+    }
+    for (const s of p.clubSlots) {
+      if (!HHMM.test(s.start) || !HHMM.test(s.end) || s.end <= s.start) {
+        fail(`Heures du club invalides pour ${DAYS[s.weekday - 1]} : mets un début et une fin (HH:MM), la fin après le début.`)
+        return
+      }
     }
     const next: Profile = {
       ...p,
@@ -107,18 +134,42 @@ export function Settings({
   }
 
   async function doExport() {
+    let json: string
     try {
-      const json = await store.exportBackup()
-      const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
+      json = await store.exportBackup()
+    } catch {
+      fail('Impossible de créer la sauvegarde. Réessaie.')
+      return
+    }
+    // On ne fabrique jamais une sauvegarde qu'on ne saurait pas réimporter.
+    if (!parseBackup(json).ok) {
+      fail('Export impossible : certaines données sont incorrectes (vérifie les heures du club). Corrige-les puis réessaie.')
+      return
+    }
+    const name = `app-boxe-sauvegarde-${today}.json`
+    const file = new File([json], name, { type: 'application/json' })
+    try {
+      if (typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file] })
+        } catch (err) {
+          if ((err as { name?: string } | null)?.name === 'AbortError') return // partage annulé
+          throw err
+        }
+        setLastBackupDate(today)
+        ok('Sauvegarde partagée. Range le fichier en lieu sûr.')
+        return
+      }
+      const url = URL.createObjectURL(file)
       const a = document.createElement('a')
       a.href = url
-      a.download = `app-boxe-sauvegarde-${today}.json`
+      a.download = name
       a.click()
-      URL.revokeObjectURL(url)
+      setTimeout(() => URL.revokeObjectURL(url), 60000)
       setLastBackupDate(today)
       ok('Sauvegarde téléchargée.')
     } catch {
-      fail("Impossible de créer la sauvegarde. Réessaie.")
+      fail('Impossible de créer la sauvegarde. Réessaie.')
     }
   }
 
@@ -127,8 +178,8 @@ export function Settings({
     const file = input.files?.[0]
     if (!file) return
     try {
+      if (!window.confirm(IMPORT_CONFIRM)) return
       const res = await store.importBackup(await file.text())
-      input.value = ''
       if (!res.ok) {
         fail(res.error)
         return
@@ -139,22 +190,52 @@ export function Settings({
         setRaw(rawFrom(fresh))
         onSaved(fresh)
       }
+      await reloadEvents()
       ok('Sauvegarde importée. Tes données ont été restaurées.')
     } catch {
       fail("Impossible de lire ce fichier. Tes données actuelles sont intactes.")
+    } finally {
+      input.value = ''
     }
   }
 
   async function addEvent(e: Event) {
     e.preventDefault()
-    if (!evDate) return
+    if (!evDate || evSaving) return
+    setEvSaving(true)
     try {
       await store.saveEvent({ id: `${evDate}-${evType}-${Date.now()}`, date: evDate, type: evType })
     } catch {
       fail(SAVE_ERROR)
       return
+    } finally {
+      setEvSaving(false)
     }
+    await reloadEvents()
     ok('Événement ajouté.')
+  }
+
+  async function removeEvent(ev: MedicalEvent) {
+    if (!window.confirm(DELETE_CONFIRM)) return
+    try {
+      await store.deleteEvent(ev.id)
+    } catch {
+      fail(SAVE_ERROR)
+      return
+    }
+    await reloadEvents()
+    ok('Événement supprimé.')
+  }
+
+  async function clearInjury(ev: MedicalEvent) {
+    try {
+      await store.saveEvent({ ...ev, clearedByDoctor: true })
+    } catch {
+      fail(SAVE_ERROR)
+      return
+    }
+    await reloadEvents()
+    ok('Accord du médecin enregistré.')
   }
 
   return (
@@ -233,10 +314,30 @@ export function Settings({
           Date de l'événement
           <input type="date" value={evDate} onInput={(e) => setEvDate(e.currentTarget.value)} />
         </label>
-        <button type="submit" class="btn">
+        <button type="submit" class="btn" disabled={evSaving}>
           Ajouter l'événement
         </button>
       </form>
+      {events.length > 0 && (
+        <ul class="events">
+          {events.map((ev) => (
+            <li class="card" key={ev.id}>
+              <p>
+                {EVENT_LABELS[ev.type]} · {formatDateFR(ev.date)}
+                {ev.type === 'blessure' && ev.clearedByDoctor ? ' · accord du médecin' : ''}
+              </p>
+              {ev.type === 'blessure' && !ev.clearedByDoctor && (
+                <button type="button" class="btn small" onClick={() => clearInjury(ev)}>
+                  Le médecin a donné son accord
+                </button>
+              )}
+              <button type="button" class="btn small" onClick={() => removeEvent(ev)}>
+                Supprimer
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }
