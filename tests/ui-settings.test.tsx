@@ -155,6 +155,21 @@ describe('Réglages : export', () => {
     await waitFor(() => expect(lastBackupDate()).toBe(TUE))
   })
 
+  it('partage refusé (NotAllowedError) : téléchargement à la place, date enregistrée', async () => {
+    const { click } = stubDownload()
+    const share = vi.fn().mockRejectedValue(new DOMException('geste perdu', 'NotAllowedError'))
+    Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true })
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true })
+    renderSettings()
+    await screen.findByText('Réglages')
+    fireEvent.click(screen.getByText('Exporter mes données'))
+    await waitFor(() => expect(click).toHaveBeenCalled())
+    expect(share).toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(await screen.findByText('Sauvegarde téléchargée.')).toBeTruthy()
+    expect(lastBackupDate()).toBe(TUE)
+  })
+
   it('partage annulé : pas d’erreur, pas de date', async () => {
     stubDownload()
     const share = vi.fn().mockRejectedValue(new DOMException('annulé', 'AbortError'))

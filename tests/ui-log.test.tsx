@@ -135,6 +135,21 @@ describe('LogForm : double envoi, sparring, club noté en retard', () => {
     await waitFor(() => expect(location.hash).toBe('#/'))
   })
 
+  it('deux envois dans le même tick : un seul enregistrement', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    const save = vi.fn(() => new Promise<void>(() => {}))
+    store.saveLog = save
+    location.hash = '#/noter?origin=club'
+    render(<App store={store} today={MON} />)
+    await screen.findByText('Noter une séance')
+    fireEvent.click(screen.getByLabelText('Effort 6'))
+    const form = screen.getByText('Enregistrer la séance').closest('form')!
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
   it('un nouvel essai après un échec réécrit la même séance (même id)', async () => {
     const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
     const real = store.saveLog

@@ -111,6 +111,8 @@ export function LogForm({ profile, today, code, plannedRpe, origin }: LogFormPro
   const [painScore, setPainScore] = useState(0)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  // Garde immédiate (l'état `saving` n'est visible qu'au rendu suivant).
+  const savingRef = useRef(false)
   // Un seul id par formulaire : un nouvel essai après un échec réécrit la même séance.
   const id = useRef(newId())
   const dateEdited = useRef(false)
@@ -131,7 +133,7 @@ export function LogForm({ profile, today, code, plannedRpe, origin }: LogFormPro
 
   async function save(e: Event) {
     e.preventDefault()
-    if (saving) return
+    if (savingRef.current) return
     const durationMin = parseInt(duration, 10)
     if (!Number.isFinite(durationMin) || durationMin <= 0) return setError('La durée doit être un nombre de minutes.')
     if (rpe === null) return setError('Choisis ton effort (0 à 10).')
@@ -150,6 +152,7 @@ export function LogForm({ profile, today, code, plannedRpe, origin }: LogFormPro
       if (distance !== undefined) s.distance = distance as 0 | 1 | 2
       log.sparring = s
     }
+    savingRef.current = true
     setSaving(true)
     try {
       if (org === 'solo' && rpe > 6 && date === today) {
@@ -160,6 +163,7 @@ export function LogForm({ profile, today, code, plannedRpe, origin }: LogFormPro
       await store.saveLog(log)
     } catch {
       setError(SAVE_ERROR)
+      savingRef.current = false
       setSaving(false)
       return
     }

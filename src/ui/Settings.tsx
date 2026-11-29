@@ -150,15 +150,19 @@ export function Settings({
     const file = new File([json], name, { type: 'application/json' })
     try {
       if (typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] })) {
+        let shared = false
         try {
           await navigator.share({ files: [file] })
+          shared = true
         } catch (err) {
           if ((err as { name?: string } | null)?.name === 'AbortError') return // partage annulé
-          throw err
+          // Autre refus (ex. NotAllowedError sur iPhone : geste perdu après l'attente) : on télécharge.
         }
-        setLastBackupDate(today)
-        ok('Sauvegarde partagée. Range le fichier en lieu sûr.')
-        return
+        if (shared) {
+          setLastBackupDate(today)
+          ok('Sauvegarde partagée. Range le fichier en lieu sûr.')
+          return
+        }
       }
       const url = URL.createObjectURL(file)
       const a = document.createElement('a')
