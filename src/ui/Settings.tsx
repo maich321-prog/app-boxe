@@ -2,7 +2,11 @@ import { Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { formatDateFR } from '../domain/dates'
 import type { ClubSlot, MedicalEvent, Profile, Weekday } from '../domain/types'
-import { parseBackup, setLastBackupDate } from '../storage/backup'
+import { daysBetween } from '../domain/dates'
+import { lastBackupDate, parseBackup, setLastBackupDate } from '../storage/backup'
+import { Seg, SwitchRow } from './controls'
+import { IconChevron, IconClose } from './icons'
+import { THEME_LABEL, useTheme, type ThemePref } from './theme'
 import { LOAD_ERROR, SAVE_ERROR, useStore } from './storeContext'
 
 const DAYS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche']
@@ -17,6 +21,23 @@ const EVENT_LABELS: Record<MedicalEvent['type'], string> = {
 }
 
 type NumKey = 'startWeightKg' | 'targetWeightKg' | 'gainKgPerWeek' | 'rounds' | 'roundSec' | 'restSec'
+
+/** Texte court affiché sur la ligne (le nom complet reste celui du champ). */
+const ROW_LABELS: Record<NumKey, [string, string]> = {
+  startWeightKg: ['Poids de départ', 'kg'],
+  targetWeightKg: ['Poids visé', 'kg'],
+  gainKgPerWeek: ['Prise par semaine', 'kg'],
+  rounds: ['Rounds', ''],
+  roundSec: ["Durée d'un round", 's'],
+  restSec: ['Repos entre rounds', 's'],
+}
+
+function backupAgo(today: string): string {
+  const last = lastBackupDate()
+  if (!last) return 'Jamais'
+  const n = daysBetween(last, today)
+  return n <= 0 ? "Aujourd'hui" : n === 1 ? 'Hier' : `Il y a ${n} jours`
+}
 
 const NUM_LABELS: Record<NumKey, string> = {
   startWeightKg: 'Poids de départ (kg)',
@@ -69,6 +90,7 @@ export function Settings({
   const [evDate, setEvDate] = useState(today)
   const [events, setEvents] = useState<MedicalEvent[]>([])
   const [evSaving, setEvSaving] = useState(false)
+  const [theme, setTheme] = useTheme()
 
   const reloadEvents = () =>
     store.listEvents().then(
@@ -86,16 +108,23 @@ export function Settings({
     set({ clubSlots: p.clubSlots.map((s, j) => (j === i ? { ...s, ...patch } : s)) })
 
   const numField = (k: NumKey, inputMode: 'decimal' | 'numeric') => (
-    <label class="field">
-      {NUM_LABELS[k]}
-      {SOON.has(k) ? ' (bientôt)' : ''}
-      <input
-        type="text"
-        inputMode={inputMode}
-        disabled={SOON.has(k)}
-        value={raw[k]}
-        onInput={(e) => setRaw({ ...raw, [k]: e.currentTarget.value })}
-      />
+    <label class="row">
+      <span>
+        {ROW_LABELS[k][0]}
+        {SOON.has(k) && <small>Bientôt</small>}
+      </span>
+      <span class="end">
+        <input
+          class="inline"
+          type="text"
+          inputMode={inputMode}
+          aria-label={`${NUM_LABELS[k]}${SOON.has(k) ? ' (bientôt)' : ''}`}
+          disabled={SOON.has(k)}
+          value={raw[k]}
+          onInput={(e) => setRaw({ ...raw, [k]: e.currentTarget.value })}
+        />
+        {ROW_LABELS[k][1] && <span class="unit">{ROW_LABELS[k][1]}</span>}
+      </span>
     </label>
   )
 
@@ -245,109 +274,141 @@ export function Settings({
 
   return (
     <section>
-      <h1>Réglages</h1>
+      <h1 class="d title" style="margin-top:0">Réglages</h1>
       {msg && (
-        <p class={msg.error ? 'banner error' : 'banner ok'} role={msg.error ? 'alert' : 'status'}>
-          {msg.text}
-        </p>
-      )}
-      <form onSubmit={save}>
-        <h2>Poids</h2>
-        {numField('startWeightKg', 'decimal')}
-        {numField('targetWeightKg', 'decimal')}
-        {numField('gainKgPerWeek', 'decimal')}
-
-        <h2>Club</h2>
-        <div class="slots">
-          <span class="head" aria-hidden="true">Jour</span>
-          <span class="head" aria-hidden="true">Début</span>
-          <span class="head" aria-hidden="true">Fin</span>
-          {p.clubSlots.map((s, i) => (
-            <Fragment key={i}>
-              <span class="day">{DAYS[s.weekday - 1]}</span>
-              <input type="time" aria-label={`Début ${DAYS[s.weekday - 1]}`} value={s.start} onInput={(e) => setSlot(i, { start: e.currentTarget.value })} />
-              <input type="time" aria-label={`Fin ${DAYS[s.weekday - 1]}`} value={s.end} onInput={(e) => setSlot(i, { end: e.currentTarget.value })} />
-            </Fragment>
-          ))}
+        <div class={msg.error ? 'toast banner error' : 'toast banner ok'} role={msg.error ? 'alert' : 'status'}>
+          <p>{msg.text}</p>
+          <button type="button" class="iconbtn" aria-label="Fermer le message" onClick={() => setMsg(null)}>
+            <IconClose size={18} />
+          </button>
         </div>
-        <label class="field">
-          Jour de repos
-          <select value={p.restDay} onChange={(e) => set({ restDay: Number(e.currentTarget.value) as Weekday })}>
-            {DAYS.map((d, i) => (
-              <option key={d} value={i + 1}>
-                {d}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <h2>Combat</h2>
-        {numField('rounds', 'numeric')}
-        {numField('roundSec', 'numeric')}
-        {numField('restSec', 'numeric')}
-
-        <label class="toggle">
-          <input type="checkbox" checked={p.shoulderRestriction} onChange={(e) => set({ shoulderRestriction: e.currentTarget.checked })} />
-          <span>Épaule fragile (pas de travail au-dessus de la tête)</span>
-        </label>
-        <label class="toggle">
-          <input type="checkbox" checked={p.partnerAvailable} onChange={(e) => set({ partnerAvailable: e.currentTarget.checked })} />
-          <span>J'ai un partenaire d'entraînement</span>
-        </label>
-        <button type="submit" class="btn primary">
-          Enregistrer les réglages
-        </button>
-      </form>
-
-      <h2>Sauvegarde</h2>
-      <button type="button" class="btn" onClick={doExport}>
-        Exporter mes données
-      </button>
-      <label class="btn file">
-        Importer une sauvegarde
-        <input type="file" accept="application/json,.json" aria-label="Importer une sauvegarde" onChange={doImport} />
-      </label>
-
-      <form onSubmit={addEvent}>
-        <h2>Événement médical</h2>
-        <label class="field">
-          Type d'événement
-          <select value={evType} onChange={(e) => setEvType(e.currentTarget.value as MedicalEvent['type'])}>
-            {(Object.keys(EVENT_LABELS) as MedicalEvent['type'][]).map((t) => (
-              <option key={t} value={t}>
-                {EVENT_LABELS[t]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label class="field">
-          Date de l'événement
-          <input type="date" value={evDate} onInput={(e) => setEvDate(e.currentTarget.value)} />
-        </label>
-        <button type="submit" class="btn" disabled={evSaving}>
-          Ajouter l'événement
-        </button>
-      </form>
-      {events.length > 0 && (
-        <ul class="events">
-          {events.map((ev) => (
-            <li class="card" key={ev.id}>
-              <p>
-                {EVENT_LABELS[ev.type]} · {formatDateFR(ev.date)}
-                {ev.type === 'blessure' && ev.clearedByDoctor ? ' · accord du médecin' : ''}
-              </p>
-              {ev.type === 'blessure' && !ev.clearedByDoctor && (
-                <button type="button" class="btn small" onClick={() => clearInjury(ev)}>
-                  Le médecin a donné son accord
-                </button>
-              )}
-              <button type="button" class="btn small" onClick={() => removeEvent(ev)}>
-                Supprimer
-              </button>
-            </li>
-          ))}
-        </ul>
       )}
+      <div class="group" style="margin-top:14px">
+        <span class="caps">Affichage</span>
+        <Seg
+          label="Thème"
+          options={(['light', 'dark', 'auto'] as ThemePref[]).map((v) => ({ value: v, text: THEME_LABEL[v] }))}
+          value={theme}
+          onChange={setTheme}
+        />
+      </div>
+
+      <form onSubmit={save}>
+        <div class="group">
+          <span class="caps">Moi</span>
+          {numField('startWeightKg', 'decimal')}
+          {numField('targetWeightKg', 'decimal')}
+          {numField('gainKgPerWeek', 'decimal')}
+          <SwitchRow
+            label="Restriction épaule"
+            hint="Rien au-dessus de la tête"
+            checked={p.shoulderRestriction}
+            onChange={(v) => set({ shoulderRestriction: v })}
+          />
+          <SwitchRow label="Partenaire disponible" checked={p.partnerAvailable} onChange={(v) => set({ partnerAvailable: v })} />
+        </div>
+
+        <div class="group">
+          <span class="caps">Club</span>
+          <div class="slots">
+            <span class="head" aria-hidden="true">Jour</span>
+            <span class="head" aria-hidden="true">Début</span>
+            <span class="head" aria-hidden="true">Fin</span>
+            {p.clubSlots.map((s, i) => (
+              <Fragment key={i}>
+                <span class="day-name">{DAYS[s.weekday - 1]}</span>
+                <input type="time" aria-label={`Début ${DAYS[s.weekday - 1]}`} value={s.start} onInput={(e) => setSlot(i, { start: e.currentTarget.value })} />
+                <input type="time" aria-label={`Fin ${DAYS[s.weekday - 1]}`} value={s.end} onInput={(e) => setSlot(i, { end: e.currentTarget.value })} />
+              </Fragment>
+            ))}
+          </div>
+          <label class="row">
+            <span>Jour de repos</span>
+            <select class="inline" aria-label="Jour de repos" value={p.restDay} onChange={(e) => set({ restDay: Number(e.currentTarget.value) as Weekday })}>
+              {DAYS.map((d, i) => (
+                <option key={d} value={i + 1}>
+                  {d.charAt(0).toUpperCase() + d.slice(1)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div class="group">
+          <span class="caps">Format de combat</span>
+          {numField('rounds', 'numeric')}
+          {numField('roundSec', 'numeric')}
+          {numField('restSec', 'numeric')}
+        </div>
+        <div class="actions">
+          <button type="submit" class="btn ink">
+            Enregistrer les réglages
+          </button>
+        </div>
+      </form>
+
+      <div class="group">
+        <span class="caps">Données</span>
+        <button type="button" class="row" onClick={doExport}>
+          <span>Exporter mes données</span>
+          <span class="end">
+            {backupAgo(today)}
+            <IconChevron size={18} />
+          </span>
+        </button>
+        <label class="row file">
+          <span>Importer une sauvegarde</span>
+          <IconChevron size={18} />
+          <input type="file" accept="application/json,.json" aria-label="Importer une sauvegarde" onChange={doImport} />
+        </label>
+        <a class="row" href="#/test">
+          <span>Tests physiques</span>
+          <IconChevron size={18} />
+        </a>
+      </div>
+
+      <div class="group">
+        <span class="caps">Combats et blessures</span>
+        {events.map((ev) => (
+          <div class="row" key={ev.id}>
+            <span>
+              {EVENT_LABELS[ev.type]} · {formatDateFR(ev.date)}
+              {ev.type === 'blessure' && ev.clearedByDoctor ? ' · accord du médecin' : ''}
+              {ev.type === 'blessure' && !ev.clearedByDoctor && (
+                <small>
+                  <button type="button" class="textbtn" onClick={() => clearInjury(ev)}>
+                    Le médecin a donné son accord
+                  </button>
+                </small>
+              )}
+            </span>
+            <button type="button" class="textbtn" onClick={() => removeEvent(ev)}>
+              Supprimer
+            </button>
+          </div>
+        ))}
+        <form onSubmit={addEvent}>
+          <label class="row">
+            <span>Ajouter</span>
+            <select class="inline" aria-label="Type d'événement" value={evType} onChange={(e) => setEvType(e.currentTarget.value as MedicalEvent['type'])}>
+              {(Object.keys(EVENT_LABELS) as MedicalEvent['type'][]).map((t) => (
+                <option key={t} value={t}>
+                  {EVENT_LABELS[t]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label class="row">
+            <span>Date</span>
+            <input class="inline wide" type="date" aria-label="Date de l'événement" value={evDate} onInput={(e) => setEvDate(e.currentTarget.value)} />
+          </label>
+          <div class="actions" style="margin-top:16px">
+            <button type="submit" class="btn slim" disabled={evSaving}>
+              Ajouter l'événement
+            </button>
+          </div>
+        </form>
+      </div>
     </section>
   )
 }

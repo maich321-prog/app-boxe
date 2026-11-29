@@ -4,6 +4,7 @@ import { morningLight } from '../domain/morning'
 import type { Light, PainEntry, Profile, SessionLog, Sparring } from '../domain/types'
 import { TEMPLATES } from '../library/templates'
 import { navigate } from './App'
+import { CancelLink, PainChips, PainScores, Scale, Seg, Stepper, SwitchRow, Top } from './controls'
 import { SAVE_ERROR, useStore } from './storeContext'
 
 export const RPE_ANCHORS: Record<number, string> = {
@@ -19,9 +20,9 @@ export const RPE_ANCHORS: Record<number, string> = {
   9: 'presque max',
   10: 'maximum',
 }
-const INTENSITY_LABELS = ['contact minimal', 'modéré', 'intense', 'comme en combat']
-const GUARD_LABELS = ['je baisse souvent', 'parfois', 'toujours haute']
-const DISTANCE_LABELS = ['subie', 'moyenne', 'maîtrisée']
+const INTENSITY = ['Léger', 'Modéré', 'Intense', 'Combat']
+const GUARD = ['Baissée', 'Parfois', 'Haute']
+const DISTANCE = ['Subie', 'Moyenne', 'Maîtrisée']
 
 function newId(): string {
   const c = globalThis.crypto
@@ -59,36 +60,6 @@ export interface LogFormProps {
   origin?: 'club' | 'solo'
 }
 
-function Choice({
-  label, options, value, onChange, prefix,
-}: {
-  label: string
-  options: string[]
-  value: number | undefined
-  onChange: (v: number) => void
-  prefix: number
-}) {
-  return (
-    <fieldset class="scale">
-      <legend>{label}</legend>
-      <div class="choice-col">
-        {options.map((text, i) => (
-          <button
-            type="button"
-            key={i}
-            class={value === i + prefix ? 'pick wide selected' : 'pick wide'}
-            aria-label={`${label} ${i + prefix}`}
-            aria-pressed={value === i + prefix}
-            onClick={() => onChange(i + prefix)}
-          >
-            {i + prefix} · {text}
-          </button>
-        ))}
-      </div>
-    </fieldset>
-  )
-}
-
 export function LogForm({ profile, today, code, plannedRpe, origin }: LogFormProps) {
   const store = useStore()
   const template = code ? TEMPLATES[code] : undefined
@@ -107,8 +78,7 @@ export function LogForm({ profile, today, code, plannedRpe, origin }: LogFormPro
   const [firstAttacks, setFirstAttacks] = useState('')
   const [guard, setGuard] = useState<number | undefined>()
   const [distance, setDistance] = useState<number | undefined>()
-  const [painZone, setPainZone] = useState<'' | 'main' | 'epaule' | 'autre'>('')
-  const [painScore, setPainScore] = useState(0)
+  const [pains, setPains] = useState<PainEntry[]>([])
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   // Garde immédiate (l'état `saving` n'est visible qu'au rendu suivant).
@@ -140,7 +110,6 @@ export function LogForm({ profile, today, code, plannedRpe, origin }: LogFormPro
     const roundsN = parseInt(rounds, 10)
     if (spar && (!Number.isFinite(roundsN) || roundsN <= 0)) return setError('Le nombre de rounds doit être un nombre.')
     if (spar && intensity === undefined) return setError("Choisis l'intensité du sparring.")
-    const pains: PainEntry[] = painZone ? [{ zone: painZone, score: painScore }] : []
     const log: SessionLog = { id: id.current, date, origin: org, durationMin, rpe, pains }
     if (code) log.templateCode = code
     if (plannedRpe !== undefined && Number.isFinite(plannedRpe)) log.plannedRpe = plannedRpe
@@ -170,106 +139,118 @@ export function LogForm({ profile, today, code, plannedRpe, origin }: LogFormPro
     navigate('#/')
   }
 
+  const num = (v: string) => {
+    const n = parseInt(v, 10)
+    return Number.isFinite(n) ? n : 0
+  }
+  const setDurationBy = (d: number) => {
+    durationEdited.current = true
+    setDuration(String(Math.max(5, Math.round((num(duration) + d) / 5) * 5)))
+  }
+
   return (
     <form onSubmit={save}>
-      <h1>Noter une séance</h1>
-      {template && <p class="muted">{template.title}</p>}
+      <Top left="Après la séance" right={<CancelLink />} />
+      <h1 class="d title">
+        Noter <br />
+        la séance
+      </h1>
+      {template && <p class="sub">{template.title}</p>}
       {error && (
         <p class="banner error" role="alert">
           {error}
         </p>
       )}
-      <fieldset class="scale">
-        <legend>Où ?</legend>
-        <div class="scale-row">
-          {(['club', 'solo'] as const).map((o) => (
-            <button
-              type="button"
-              key={o}
-              class={org === o ? 'pick selected' : 'pick'}
-              aria-pressed={org === o}
-              onClick={() => changeOrigin(o)}
-            >
-              {o === 'club' ? 'Club' : 'Seul'}
-            </button>
-          ))}
-        </div>
-      </fieldset>
-      <label class="field">
-        Date
-        <input type="date" value={date} max={today} onInput={(e) => changeDate(e.currentTarget.value || today)} />
-      </label>
-      <label class="field">
-        Durée (minutes)
-        <input
-          type="text"
-          inputMode="numeric"
-          value={duration}
-          onInput={(e) => {
-            durationEdited.current = true
-            setDuration(e.currentTarget.value)
-          }}
-        />
-      </label>
-      <fieldset class="scale">
-        <legend>Effort (0 à 10)</legend>
-        <div class="rpe-grid">
-          {Object.entries(RPE_ANCHORS).map(([n, text]) => (
-            <button
-              type="button"
-              key={n}
-              class={rpe === Number(n) ? 'pick rpe selected' : 'pick rpe'}
-              aria-label={`Effort ${n}`}
-              aria-pressed={rpe === Number(n)}
-              onClick={() => setRpe(Number(n))}
-            >
-              <span>{n}</span>
-              <small>{text}</small>
-            </button>
-          ))}
-        </div>
-      </fieldset>
-      <label class="toggle">
-        <input type="checkbox" checked={spar} onChange={(e) => setSpar(e.currentTarget.checked)} />
-        <span>J'ai fait du sparring</span>
-      </label>
+      <Seg
+        label="Où ?"
+        options={[{ value: 'club' as const, text: 'Club' }, { value: 'solo' as const, text: 'Seul' }]}
+        value={org}
+        onChange={changeOrigin}
+      />
+      <div class="row" style="margin-top:6px">
+        <span>Durée</span>
+        <Stepper label="Durée" minusDisabled={num(duration) <= 5} onMinus={() => setDurationBy(-5)} onPlus={() => setDurationBy(5)}>
+          <input
+            type="text"
+            inputMode="numeric"
+            aria-label="Durée (minutes)"
+            value={duration}
+            onInput={(e) => {
+              durationEdited.current = true
+              setDuration(e.currentTarget.value)
+            }}
+          />
+          <span>min</span>
+        </Stepper>
+      </div>
+
+      <div class="group" style="margin-top:20px">
+        <span class="caps">Effort ressenti</span>
+        <Scale name="Effort" value={rpe} onChange={setRpe} />
+        <p class="scale-l">
+          <span>Repos</span>
+          <span class="on" aria-live="polite">{rpe === null ? '' : `${rpe} · ${RPE_ANCHORS[rpe].charAt(0).toUpperCase()}${RPE_ANCHORS[rpe].slice(1)}`}</span>
+          <span>Max</span>
+        </p>
+      </div>
+
+      <div style="margin-top:8px">
+        <SwitchRow label="Sparring" checked={spar} onChange={setSpar} />
+      </div>
       {spar && (
-        <div class="card">
-          <label class="field">
-            Rounds de sparring
-            <input type="text" inputMode="numeric" value={rounds} onInput={(e) => setRounds(e.currentTarget.value)} />
-          </label>
-          <Choice label="Intensité" options={INTENSITY_LABELS} value={intensity} prefix={1} onChange={setIntensity} />
-          <label class="toggle">
-            <input type="checkbox" checked={headContact} onChange={(e) => setHeadContact(e.currentTarget.checked)} />
-            <span>Contact à la tête</span>
-          </label>
-          <label class="field">
-            Attaques lancées en premier (total)
-            <input type="text" inputMode="numeric" value={firstAttacks} onInput={(e) => setFirstAttacks(e.currentTarget.value)} />
-          </label>
-          <Choice label="Garde" options={GUARD_LABELS} value={guard} prefix={0} onChange={setGuard} />
-          <Choice label="Distance" options={DISTANCE_LABELS} value={distance} prefix={0} onChange={setDistance} />
-        </div>
+        <>
+          <div class="row">
+            <span>Rounds</span>
+            <Stepper narrow label="Rounds" minusDisabled={num(rounds) <= 1} onMinus={() => setRounds(String(Math.max(1, num(rounds) - 1)))} onPlus={() => setRounds(String(num(rounds) + 1))}>
+              <input type="text" inputMode="numeric" aria-label="Rounds de sparring" value={rounds} onInput={(e) => setRounds(e.currentTarget.value)} />
+            </Stepper>
+          </div>
+          <div class="group" style="margin-top:16px">
+            <span class="caps">Intensité du sparring</span>
+            <Seg label="Intensité" options={INTENSITY.map((text, i) => ({ value: i + 1, text }))} value={intensity} onChange={setIntensity} names={(v) => `Intensité ${v}`} />
+          </div>
+          <SwitchRow label="Coups à la tête" checked={headContact} onChange={setHeadContact} />
+          <div class="row">
+            <span>Attaques lancées en premier</span>
+            <Stepper
+              narrow
+              label="Attaques"
+              minusDisabled={num(firstAttacks) <= 0}
+              onMinus={() => setFirstAttacks(String(Math.max(0, num(firstAttacks) - 1)))}
+              onPlus={() => setFirstAttacks(String(num(firstAttacks) + 1))}
+            >
+              <input type="text" inputMode="numeric" placeholder="—" aria-label="Attaques lancées en premier (total)" value={firstAttacks} onInput={(e) => setFirstAttacks(e.currentTarget.value)} />
+            </Stepper>
+          </div>
+          <div class="group" style="margin-top:16px">
+            <span class="caps">Garde</span>
+            <Seg label="Garde" options={GUARD.map((text, i) => ({ value: i, text }))} value={guard} onChange={setGuard} names={(v) => `Garde ${v}`} />
+          </div>
+          <div class="group" style="margin-top:16px">
+            <span class="caps">Distance</span>
+            <Seg label="Distance" options={DISTANCE.map((text, i) => ({ value: i, text }))} value={distance} onChange={setDistance} names={(v) => `Distance ${v}`} />
+          </div>
+        </>
       )}
-      <label class="field">
-        Douleur
-        <select value={painZone} onChange={(e) => setPainZone(e.currentTarget.value as typeof painZone)}>
-          <option value="">Aucune</option>
-          <option value="main">Main</option>
-          <option value="epaule">Épaule</option>
-          <option value="autre">Autre</option>
-        </select>
-      </label>
-      {painZone && (
-        <label class="field">
-          Intensité de la douleur (0 à 10) : {painScore}
-          <input type="range" min="0" max="10" value={painScore} onInput={(e) => setPainScore(parseInt(e.currentTarget.value, 10))} />
+
+      <div style="margin-top:8px">
+        <label class="row">
+          <span>Date</span>
+          <input class="inline wide" type="date" aria-label="Date" value={date} max={today} onInput={(e) => changeDate(e.currentTarget.value || today)} />
         </label>
-      )}
-      <button type="submit" class="btn primary" disabled={saving}>
-        Enregistrer la séance
-      </button>
+      </div>
+      <div class="group">
+        <span class="caps">Une douleur ?</span>
+        <div class="chips">
+          <PainChips pains={pains} onChange={setPains} />
+        </div>
+        <PainScores pains={pains} onChange={setPains} />
+      </div>
+      <div class="actions">
+        <button type="submit" class="btn red" disabled={saving}>
+          Enregistrer
+        </button>
+      </div>
     </form>
   )
 }

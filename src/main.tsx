@@ -5,8 +5,10 @@ import './index.css'
 import './ui/style.css'
 import { createIdbStore } from './storage/store'
 import { App } from './ui/App'
+import { applyTheme, getThemePref } from './ui/theme'
 
 const root = document.getElementById('app')!
+applyTheme(getThemePref())
 
 // Demande au navigateur de ne pas effacer les données de l'app (iOS les vide sinon après un temps sans usage).
 navigator.storage?.persist?.().catch(() => {})

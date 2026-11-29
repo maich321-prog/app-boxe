@@ -7,9 +7,9 @@ import { MorningForm } from './MorningForm'
 import { Session } from './Session'
 import { LogForm } from './LogForm'
 import { Settings } from './Settings'
+import { Tests } from './Tests'
 import { Today } from './Today'
 import { Week } from './Week'
-import { IconSettings, IconToday, IconWeek } from './icons'
 import { LOAD_ERROR, StoreContext } from './storeContext'
 
 export function navigate(path: string) {
@@ -22,18 +22,17 @@ function currentRoute(): string {
 }
 
 function TabBar({ route }: { route: string }) {
-  const tab = (href: string, label: string, active: boolean, Icon: typeof IconToday) => (
+  const tab = (href: string, label: string, active: boolean) => (
     <a href={href} class={active ? 'tab active' : 'tab'} aria-current={active ? 'page' : undefined}>
-      <Icon size={22} />
       {label}
     </a>
   )
   const isToday = route !== '/semaine' && route !== '/reglages'
   return (
-    <nav class="tabbar">
-      {tab('#/', "Aujourd'hui", isToday, IconToday)}
-      {tab('#/semaine', 'Semaine', route === '/semaine', IconWeek)}
-      {tab('#/reglages', 'Réglages', route === '/reglages', IconSettings)}
+    <nav class="tabbar" aria-label="Onglets">
+      {tab('#/', "Aujourd'hui", isToday)}
+      {tab('#/semaine', 'Semaine', route === '/semaine')}
+      {tab('#/reglages', 'Réglages', route === '/reglages')}
     </nav>
   )
 }
@@ -46,7 +45,10 @@ export function App({ store, today }: { store: Store; today?: string }) {
   const day = today ?? clock
 
   useEffect(() => {
-    const onHash = () => setRoute(currentRoute())
+    const onHash = () => {
+      setRoute(currentRoute())
+      window.scrollTo?.(0, 0)
+    }
     addEventListener('hashchange', onHash)
     return () => removeEventListener('hashchange', onHash)
   }, [])
@@ -110,7 +112,8 @@ export function App({ store, today }: { store: Store; today?: string }) {
         origin={o === 'club' || o === 'solo' ? o : undefined}
       />
     )
-  } else if (route === '/semaine') screen = <Week profile={profile} today={day} />
+  } else if (route === '/test') screen = <Tests today={day} />
+  else if (route === '/semaine') screen = <Week profile={profile} today={day} />
   else screen = <Today profile={profile} today={day} />
 
   return (

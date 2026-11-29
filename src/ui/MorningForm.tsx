@@ -1,41 +1,16 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { MorningCheck, PainEntry } from '../domain/types'
 import { navigate } from './App'
+import { CancelLink, Dots, PainChips, PainScores, Stepper, Top } from './controls'
+import { longDate } from './format'
 import { LOAD_ERROR, SAVE_ERROR, useStore } from './storeContext'
 
 type Score = 1 | 2 | 3 | 4 | 5
-const SCORES: Score[] = [1, 2, 3, 4, 5]
 
-function Scale({ label, value, onChange }: { label: string; value: Score; onChange: (v: Score) => void }) {
-  return (
-    <fieldset class="scale">
-      <legend>{label}</legend>
-      <div class="scale-row">
-        {SCORES.map((n) => (
-          <button
-            type="button"
-            key={n}
-            class={n === value ? 'pick selected' : 'pick'}
-            aria-label={`${label} ${n}`}
-            aria-pressed={n === value}
-            onClick={() => onChange(n)}
-          >
-            {n}
-          </button>
-        ))}
-      </div>
-      <small class="muted">1 = très bas, 5 = au top</small>
-    </fieldset>
-  )
-}
-
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label class="toggle">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.currentTarget.checked)} />
-      <span>{label}</span>
-    </label>
-  )
+/** « 7 h 30 », « 8 h » */
+function hours(h: number): string {
+  const m = Math.round((h % 1) * 60)
+  return m ? `${Math.floor(h)} h ${String(m).padStart(2, '0')}` : `${Math.floor(h)} h`
 }
 
 export function MorningForm({ today }: { today: string }) {
@@ -48,9 +23,7 @@ export function MorningForm({ today }: { today: string }) {
   const [sick, setSick] = useState(false)
   const [headSymptoms, setHeadSymptoms] = useState(false)
   const [busyDay, setBusyDay] = useState(false)
-  const [painZone, setPainZone] = useState<'' | 'main' | 'epaule' | 'autre'>('')
-  const [painScore, setPainScore] = useState(0)
-  const [otherPains, setOtherPains] = useState<PainEntry[]>([])
+  const [pains, setPains] = useState<PainEntry[]>([])
   const [error, setError] = useState('')
   // Enregistrer reste bloqué tant que le bilan déjà noté n'est pas chargé (sinon on l'écraserait).
   const [loaded, setLoaded] = useState(false)
@@ -74,17 +47,11 @@ export function MorningForm({ today }: { today: string }) {
         fill('muscle', () => setMuscle(c.muscle))
         fill('energy', () => setEnergy(c.energy))
         fill('mood', () => setMood(c.mood))
-        fill('weight', () => setWeight(c.weightKg === undefined ? '' : String(c.weightKg)))
+        fill('weight', () => setWeight(c.weightKg === undefined ? '' : String(c.weightKg).replace('.', ',')))
         fill('sick', () => setSick(c.sick))
         fill('headSymptoms', () => setHeadSymptoms(c.headSymptoms))
         fill('busyDay', () => setBusyDay(c.busyDay))
-        fill('pain', () => {
-          if (c.pains[0]) {
-            setPainZone(c.pains[0].zone)
-            setPainScore(c.pains[0].score)
-          }
-          setOtherPains(c.pains.slice(1))
-        })
+        fill('pain', () => setPains(c.pains))
       }
       setLoaded(true)
     }).catch(() => {
@@ -108,7 +75,7 @@ export function MorningForm({ today }: { today: string }) {
       sick,
       headSymptoms,
       busyDay,
-      pains: [...(painZone ? [{ zone: painZone, score: painScore }] : []), ...otherPains],
+      pains,
     }
     if (Number.isFinite(w)) c.weightKg = w
     try {
@@ -120,60 +87,70 @@ export function MorningForm({ today }: { today: string }) {
     navigate('#/')
   }
 
+  const flag = (key: string, text: string, value: boolean, set: (v: boolean) => void) => (
+    <button type="button" class="chip" aria-pressed={value} onClick={() => edit(key, set)(!value)}>
+      {text}
+    </button>
+  )
+  const setSleep = edit('sleepH', setSleepH)
+
   return (
     <form onSubmit={save}>
-      <h1>Bilan du matin</h1>
+      <Top left={longDate(today)} right={<CancelLink />} />
+      <h1 class="d title">
+        Bilan <br />
+        du matin
+      </h1>
+      <p class="sub">30 secondes.</p>
       {error && (
         <p class="banner error" role="alert">
           {error}
         </p>
       )}
-      <label class="field">
-        Sommeil (heures)
-        <input
-          type="number"
-          step="0.5"
-          min="0"
-          max="14"
-          inputMode="decimal"
-          value={sleepH}
-          onInput={(e) => edit('sleepH', setSleepH)(parseFloat(e.currentTarget.value) || 0)}
-        />
-      </label>
-      <Scale label="Muscles" value={muscle} onChange={edit('muscle', setMuscle)} />
-      <Scale label="Énergie" value={energy} onChange={edit('energy', setEnergy)} />
-      <Scale label="Humeur" value={mood} onChange={edit('mood', setMood)} />
-      <label class="field">
-        Poids du matin (kg, facultatif)
-        <input type="text" inputMode="decimal" value={weight} onInput={(e) => edit('weight', setWeight)(e.currentTarget.value)} />
-      </label>
-      <Toggle label="Je suis malade" checked={sick} onChange={edit('sick', setSick)} />
-      <Toggle label="Maux de tête, vertiges ou nausées" checked={headSymptoms} onChange={edit('headSymptoms', setHeadSymptoms)} />
-      <Toggle label="Journée chargée" checked={busyDay} onChange={edit('busyDay', setBusyDay)} />
-      <label class="field">
-        Douleur
-        <select value={painZone} onChange={(e) => edit('pain', setPainZone)(e.currentTarget.value as typeof painZone)}>
-          <option value="">Aucune</option>
-          <option value="main">Main</option>
-          <option value="epaule">Épaule</option>
-          <option value="autre">Autre</option>
-        </select>
-      </label>
-      {painZone && (
-        <label class="field">
-          Intensité de la douleur (0 à 10) : {painScore}
+      <div class="row" style="margin-top:14px">
+        <span>Sommeil</span>
+        <Stepper
+          label="Sommeil"
+          minusDisabled={sleepH <= 0}
+          onMinus={() => setSleep(Math.max(0, sleepH - 0.5))}
+          onPlus={() => setSleep(Math.min(14, sleepH + 0.5))}
+        >
+          <output aria-live="polite">{hours(sleepH)}</output>
+        </Stepper>
+      </div>
+      <Dots label="Muscles" value={muscle} onChange={edit('muscle', setMuscle)} />
+      <Dots label="Énergie" value={energy} onChange={edit('energy', setEnergy)} />
+      <Dots label="Envie" value={mood} onChange={edit('mood', setMood)} />
+      <label class="row">
+        <span>Poids</span>
+        <span class="end">
           <input
-            type="range"
-            min="0"
-            max="10"
-            value={painScore}
-            onInput={(e) => edit('pain', setPainScore)(parseInt(e.currentTarget.value, 10))}
+            class="inline"
+            type="text"
+            inputMode="decimal"
+            placeholder="—"
+            aria-label="Poids du matin (kg, facultatif)"
+            value={weight}
+            onInput={(e) => edit('weight', setWeight)(e.currentTarget.value)}
           />
-        </label>
-      )}
-      <button type="submit" class="btn primary" disabled={!loaded}>
-        Enregistrer
-      </button>
+          <span class="unit">kg</span>
+        </span>
+      </label>
+      <div class="group">
+        <span class="caps">Quelque chose ne va pas ?</span>
+        <div class="chips">
+          {flag('sick', 'Malade', sick, setSick)}
+          {flag('headSymptoms', 'Mal de tête, vertiges', headSymptoms, setHeadSymptoms)}
+          {flag('busyDay', 'Journée chargée', busyDay, setBusyDay)}
+          <PainChips pains={pains} onChange={edit('pain', setPains)} />
+        </div>
+        <PainScores pains={pains} onChange={edit('pain', setPains)} />
+      </div>
+      <div class="actions">
+        <button type="submit" class="btn red" disabled={!loaded}>
+          Enregistrer
+        </button>
+      </div>
     </form>
   )
 }

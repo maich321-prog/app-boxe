@@ -29,13 +29,13 @@ describe('LogForm', () => {
     const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
     location.hash = '#/noter?origin=club'
     render(<App store={store} today={MON} />)
-    await screen.findByText('Noter une séance')
+    await screen.findByText('Noter la séance')
     expect((screen.getByLabelText('Durée (minutes)') as HTMLInputElement).value).toBe('90')
     fireEvent.click(screen.getByLabelText('Effort 6'))
-    fireEvent.click(screen.getByLabelText("J'ai fait du sparring"))
+    fireEvent.click(screen.getByLabelText('Sparring'))
     fireEvent.click(screen.getByLabelText('Intensité 2'))
-    fireEvent.click(screen.getByLabelText('Contact à la tête'))
-    fireEvent.click(screen.getByText('Enregistrer la séance'))
+    fireEvent.click(screen.getByLabelText('Coups à la tête'))
+    fireEvent.click(screen.getByText('Enregistrer'))
     await waitFor(() => expect(location.hash).toBe('#/'))
     const saved = await store.listLogs()
     expect(saved).toHaveLength(1)
@@ -54,24 +54,24 @@ describe('LogForm', () => {
     const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
     location.hash = '#/noter?code=T1_garde&prpe=4'
     render(<App store={store} today={TUE} />)
-    await screen.findByText('Noter une séance')
+    await screen.findByText('Noter la séance')
     expect((screen.getByLabelText('Durée (minutes)') as HTMLInputElement).value).toBe('42')
     fireEvent.click(screen.getByLabelText('Effort 5'))
-    fireEvent.click(screen.getByText('Enregistrer la séance'))
+    fireEvent.click(screen.getByText('Enregistrer'))
     await waitFor(async () => expect(await store.listLogs()).toHaveLength(1))
     expect((await store.listLogs())[0]).toMatchObject({ origin: 'solo', templateCode: 'T1_garde', plannedRpe: 4, rpe: 5, date: TUE })
   })
 
-  it("affiche les mêmes repères sur chaque bouton d'effort", async () => {
+  it("affiche le repère de l'effort choisi sous l'échelle", async () => {
     const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
     location.hash = '#/noter'
     render(<App store={store} today={TUE} />)
-    await screen.findByText('Noter une séance')
-    expect(screen.getByLabelText('Effort 0').textContent).toContain('repos')
-    expect(screen.getByLabelText('Effort 3').textContent).toContain('facile (on parle)')
-    expect(screen.getByLabelText('Effort 7').textContent).toContain('dur')
-    expect(screen.getByLabelText('Effort 9').textContent).toContain('presque max')
-    expect(screen.getByLabelText('Effort 10').textContent).toContain('maximum')
+    await screen.findByText('Noter la séance')
+    for (const [n, text] of [[0, 'repos'], [3, 'facile (on parle)'], [7, 'dur'], [9, 'presque max'], [10, 'maximum']] as const) {
+      fireEvent.click(screen.getByLabelText(`Effort ${n}`))
+      expect(screen.getByLabelText(`Effort ${n}`).getAttribute('aria-pressed')).toBe('true')
+      expect(screen.getByText(`${n} · ${text.charAt(0).toUpperCase()}${text.slice(1)}`)).toBeTruthy()
+    }
   })
 
   it('séance dure seul un matin orange : overrideOfLight rempli', async () => {
@@ -81,9 +81,9 @@ describe('LogForm', () => {
     })
     location.hash = '#/noter?code=C2_4x4'
     render(<App store={store} today={TUE} />)
-    await screen.findByText('Noter une séance')
+    await screen.findByText('Noter la séance')
     fireEvent.click(screen.getByLabelText('Effort 8'))
-    fireEvent.click(screen.getByText('Enregistrer la séance'))
+    fireEvent.click(screen.getByText('Enregistrer'))
     await waitFor(async () => expect(await store.listLogs()).toHaveLength(1))
     expect((await store.listLogs())[0].overrideOfLight).toBe('orange')
   })
@@ -92,8 +92,8 @@ describe('LogForm', () => {
     const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
     location.hash = '#/noter?origin=club'
     render(<App store={store} today={TUE} />)
-    await screen.findByText('Noter une séance')
-    fireEvent.click(screen.getByText('Enregistrer la séance'))
+    await screen.findByText('Noter la séance')
+    fireEvent.click(screen.getByText('Enregistrer'))
     expect(await screen.findByText(/Choisis ton effort/)).toBeTruthy()
     expect(await store.listLogs()).toHaveLength(0)
   })
@@ -105,9 +105,9 @@ describe('LogForm', () => {
     }
     location.hash = '#/noter?origin=club'
     render(<App store={store} today={TUE} />)
-    await screen.findByText('Noter une séance')
+    await screen.findByText('Noter la séance')
     fireEvent.click(screen.getByLabelText('Effort 6'))
-    fireEvent.click(screen.getByText('Enregistrer la séance'))
+    fireEvent.click(screen.getByText('Enregistrer'))
     expect(await screen.findByText(/Impossible d'enregistrer/)).toBeTruthy()
     expect(location.hash).toBe('#/noter?origin=club')
   })
@@ -124,9 +124,9 @@ describe('LogForm : double envoi, sparring, club noté en retard', () => {
     store.saveLog = save
     location.hash = '#/noter?origin=club'
     render(<App store={store} today={MON} />)
-    await screen.findByText('Noter une séance')
+    await screen.findByText('Noter la séance')
     fireEvent.click(screen.getByLabelText('Effort 6'))
-    const btn = screen.getByText('Enregistrer la séance') as HTMLButtonElement
+    const btn = screen.getByText('Enregistrer') as HTMLButtonElement
     fireEvent.click(btn)
     await waitFor(() => expect(btn.disabled).toBe(true))
     fireEvent.click(btn)
@@ -141,9 +141,9 @@ describe('LogForm : double envoi, sparring, club noté en retard', () => {
     store.saveLog = save
     location.hash = '#/noter?origin=club'
     render(<App store={store} today={MON} />)
-    await screen.findByText('Noter une séance')
+    await screen.findByText('Noter la séance')
     fireEvent.click(screen.getByLabelText('Effort 6'))
-    const form = screen.getByText('Enregistrer la séance').closest('form')!
+    const form = screen.getByText('Enregistrer').closest('form')!
     fireEvent.submit(form)
     fireEvent.submit(form)
     await waitFor(() => expect(save).toHaveBeenCalled())
@@ -162,11 +162,11 @@ describe('LogForm : double envoi, sparring, club noté en retard', () => {
     }
     location.hash = '#/noter?origin=club'
     render(<App store={store} today={MON} />)
-    await screen.findByText('Noter une séance')
+    await screen.findByText('Noter la séance')
     fireEvent.click(screen.getByLabelText('Effort 6'))
-    fireEvent.click(screen.getByText('Enregistrer la séance'))
+    fireEvent.click(screen.getByText('Enregistrer'))
     await screen.findByText(/Impossible d'enregistrer/)
-    fireEvent.click(screen.getByText('Enregistrer la séance'))
+    fireEvent.click(screen.getByText('Enregistrer'))
     await waitFor(() => expect(location.hash).toBe('#/'))
     expect(ids).toHaveLength(2)
     expect(ids[0]).toBe(ids[1])
@@ -177,11 +177,11 @@ describe('LogForm : double envoi, sparring, club noté en retard', () => {
     const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
     location.hash = '#/noter?origin=club'
     render(<App store={store} today={MON} />)
-    await screen.findByText('Noter une séance')
+    await screen.findByText('Noter la séance')
     fireEvent.click(screen.getByLabelText('Effort 6'))
-    fireEvent.click(screen.getByLabelText("J'ai fait du sparring"))
+    fireEvent.click(screen.getByLabelText('Sparring'))
     for (const n of [1, 2, 3, 4]) expect(screen.getByLabelText(`Intensité ${n}`).getAttribute('aria-pressed')).toBe('false')
-    fireEvent.click(screen.getByText('Enregistrer la séance'))
+    fireEvent.click(screen.getByText('Enregistrer'))
     expect(await screen.findByText("Choisis l'intensité du sparring.")).toBeTruthy()
     expect(await store.listLogs()).toHaveLength(0)
   })
@@ -192,7 +192,7 @@ describe('LogForm : double envoi, sparring, club noté en retard', () => {
     const store = createMemoryStore({ profile: p })
     location.hash = '#/noter?origin=club'
     render(<App store={store} today={THU} />)
-    await screen.findByText('Noter une séance')
+    await screen.findByText('Noter la séance')
     const date = screen.getByLabelText('Date') as HTMLInputElement
     const dur = screen.getByLabelText('Durée (minutes)') as HTMLInputElement
     expect(date.value).toBe(WED)
@@ -212,7 +212,7 @@ describe('LogForm : double envoi, sparring, club noté en retard', () => {
     const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
     location.hash = '#/noter?origin=club'
     render(<App store={store} today={MON} />)
-    await screen.findByText('Noter une séance')
+    await screen.findByText('Noter la séance')
     expect((screen.getByLabelText('Date') as HTMLInputElement).value).toBe(MON)
   })
 })
@@ -241,14 +241,16 @@ describe('Week', () => {
     })
     location.hash = '#/semaine'
     render(<App store={store} today={TUE} />)
-    await screen.findByText('Semaine')
+    await screen.findByText('Semaine 49')
     await waitFor(() => expect(screen.getByTestId('head-week').textContent).toBe('3'))
     expect(screen.getByTestId('head-4w').textContent).toBe('0')
     expect(screen.getByText("Aucun seuil sûr n'est connu.")).toBeTruthy()
     for (const d of ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche']) {
       expect(screen.getByText(d)).toBeTruthy()
     }
-    expect(screen.getByText(/Fait : Club · 90 min · effort 6\/10/)).toBeTruthy()
+    const row = screen.getAllByText('Club')[0].closest('.day')!
+    expect(row.textContent).toContain('90 min')
+    expect(within(row as HTMLElement).getByLabelText('Effort 6 sur 10').textContent).toBe('6')
     expect(screen.getByText(/pas encore assez de données/)).toBeTruthy()
   })
 
@@ -268,9 +270,9 @@ describe('Week', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     location.hash = '#/semaine'
     render(<App store={store} today={TUE} />)
-    fireEvent.click(await screen.findByText('Supprimer'))
+    fireEvent.click(await screen.findByLabelText(/^Supprimer Club/))
     await waitFor(async () => expect(await store.listLogs()).toHaveLength(0))
-    await waitFor(() => expect(screen.queryByText('Supprimer')).toBeNull())
+    await waitFor(() => expect(screen.queryByLabelText(/^Supprimer Club/)).toBeNull())
   })
 
   it('ne supprime rien si on refuse la confirmation', async () => {
@@ -278,7 +280,7 @@ describe('Week', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false)
     location.hash = '#/semaine'
     render(<App store={store} today={TUE} />)
-    fireEvent.click(await screen.findByText('Supprimer'))
+    fireEvent.click(await screen.findByLabelText(/^Supprimer Club/))
     expect(await store.listLogs()).toHaveLength(1)
   })
 
@@ -290,7 +292,7 @@ describe('Week', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     location.hash = '#/semaine'
     render(<App store={store} today={TUE} />)
-    fireEvent.click(await screen.findByText('Supprimer'))
+    fireEvent.click(await screen.findByLabelText(/^Supprimer Club/))
     const alert = await screen.findByRole('alert')
     expect(within(alert).getByText(/Impossible d'enregistrer/)).toBeTruthy()
   })

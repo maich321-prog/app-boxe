@@ -55,6 +55,7 @@ describe('iPhone : pas de glissement horizontal', () => {
     expect(rule("input[type='time'], input[type='date']")).toContain('-webkit-appearance: none')
     expect(rule('.slots')).toContain('grid-template-columns: 1fr minmax(0, 7rem) minmax(0, 7rem)')
     expect(rule('.tabbar')).toMatch(/width: 100%.*max-width: 480px.*margin: 0 auto/)
-    expect(rule('.countdown')).toContain('clamp(3.5rem, 22vw, 5.5rem)')
+    // Le grand compte à rebours suit la largeur de l'écran (jamais plus large que lui).
+    expect(rule('.countdown')).toContain('clamp(5.5rem, 38vw, 9.5rem)')
   })
 })

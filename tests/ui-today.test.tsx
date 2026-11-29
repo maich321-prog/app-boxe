@@ -24,13 +24,17 @@ describe('Today', () => {
     expect(await screen.findByText(/Faire mon bilan/)).toBeTruthy()
   })
 
-  it('avec un bilan vert : 2 options "Commencer"', async () => {
+  it('avec un bilan vert : « Commencer » pour l’option A, lien « Autre choix » pour l’option B', async () => {
     const store = createMemoryStore({ profile: defaultProfile('2026-11-29'), checks: [check()] })
     render(<App store={store} today={TUE} />)
-    await waitFor(() => expect(screen.getAllByText('Commencer')).toHaveLength(2))
-    for (const a of screen.getAllByText('Commencer')) expect(a.getAttribute('href')).toMatch(/^#\/seance\/\w+\?vf=[\d.]+$/)
+    const go = (await screen.findByText('Commencer')).closest('a')!
+    expect(go.getAttribute('href')).toMatch(/^#\/seance\/\w+\?vf=[\d.]+$/)
+    expect(go.className).toContain('red')
+    const alt = screen.getByText(/Autre choix/).querySelector('a')!
+    expect(alt.getAttribute('href')).toMatch(/^#\/seance\/\w+\?vf=[\d.]+$/)
+    expect(alt.getAttribute('href')).not.toBe(go.getAttribute('href'))
     expect(screen.queryByText(/Faire mon bilan/)).toBeNull()
-    expect(screen.getByText('Feu vert · go')).toBeTruthy()
+    expect(screen.getByText('En forme')).toBeTruthy()
   })
 
   it('avec un bilan rouge : feu rouge et raison', async () => {
@@ -39,8 +43,8 @@ describe('Today', () => {
       checks: [check({ sick: true })],
     })
     render(<App store={store} today={TUE} />)
-    expect(await screen.findByText('Feu rouge · repos')).toBeTruthy()
-    expect(screen.getByText(/Tu es malade/)).toBeTruthy()
+    expect(await screen.findByText(/^Repos · Tu es malade$/)).toBeTruthy()
+    expect(screen.getByText("Tu es malade : on ne s'entraîne pas.")).toBeTruthy()
   })
 
   it('premier lancement : crée le profil par défaut', async () => {
@@ -233,7 +237,9 @@ describe('MorningForm : douleurs', () => {
     })
     location.hash = '#/bilan'
     render(<App store={store} today={TUE} />)
-    await waitFor(() => expect((screen.getByLabelText('Douleur') as HTMLSelectElement).value).toBe('epaule'))
+    await waitFor(() => expect(screen.getByText('Douleur épaule').getAttribute('aria-pressed')).toBe('true'))
+    expect(screen.getByText('Douleur main').getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByLabelText('Douleur épaule 3').getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(screen.getByText('Enregistrer'))
     await waitFor(() => expect(location.hash).toBe('#/'))
     expect((await store.listChecks())[0].pains).toEqual(pains)
@@ -244,7 +250,7 @@ describe('Today : doublons et nouveau jour', () => {
   it("n'affiche le blocage épaule qu'une fois", async () => {
     const store = createMemoryStore({ profile: defaultProfile('2026-11-29'), checks: [check()] })
     render(<App store={store} today={TUE} />)
-    await screen.findByText('Feu vert · go')
+    await screen.findByText('En forme')
     expect(screen.getAllByText(/Restriction d'épaule/)).toHaveLength(1)
   })
 

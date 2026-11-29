@@ -3,7 +3,7 @@ import { buildTimeline, positionAt } from '../domain/timeline'
 import { EXERCISES } from '../library/exercises'
 import { TEMPLATES } from '../library/templates'
 import { beep, keepAwake, say, unlockAudio } from './audio'
-import { IconChevron, IconPause, IconPlay, IconSkip, IconSquare, QualityChip } from './icons'
+import { IconChevron, IconMute, IconSound } from './icons'
 
 const UNKNOWN = "Cette séance n'existe pas."
 
@@ -56,7 +56,7 @@ export function Session({ code, volumeFactor }: { code: string; volumeFactor: nu
   if (!TEMPLATES[code]) {
     return (
       <section>
-        <h1>Séance</h1>
+        <h1 class="d title">Séance</h1>
         <p class="banner error" role="alert">{UNKNOWN}</p>
         <a class="btn" href="#/">Retour à Aujourd'hui</a>
       </section>
@@ -170,57 +170,67 @@ function Running({ code, volumeFactor }: { code: string; volumeFactor: number })
 
   const phase = seg.kind === 'repos' ? 'rest' : 'work'
   const final = started && pos.remainingSec <= 10 && seg.durationSec > 10
+  const progress = started ? Math.min(100, Math.max(0, (1 - pos.remainingSec / seg.durationSec) * 100)) : 0
 
   return (
     <section class={`session ph-${final ? 'final' : phase}`} onPointerDown={unlockAudio}>
-      <div class="session-top">
-        <QualityChip quality={template.quality} />
-        <p class="muted">{template.title}</p>
+      <div class="top">
+        <span class="caps">{template.title}</span>
+        <span class="top-actions">
+          <button
+            type="button"
+            class="iconbtn"
+            aria-label="Couper la voix"
+            aria-pressed={muted}
+            onClick={() => setMuted(!muted)}
+          >
+            {muted ? <IconMute size={20} /> : <IconSound size={20} />}
+          </button>
+          <button type="button" class="caps top-link" onClick={stop}>
+            Quitter
+          </button>
+        </span>
       </div>
-      <h1>{seg.kind === 'repos' ? 'Repos' : ex?.name ?? seg.exerciseId}</h1>
-      <div class="clock">
-        <p class="phase">{phase === 'rest' ? 'REPOS' : 'TRAVAIL'}</p>
-        <div class="countdown" role="timer" aria-label="Temps restant">{mmss(pos.remainingSec)}</div>
-        <p class="round">Round {seg.roundIndex + 1}/{seg.roundsTotal}</p>
-      </div>
-
-      <div class="session-tools">
-        <label class="toggle">
-          <input type="checkbox" checked={muted} onChange={(e) => setMuted((e.target as HTMLInputElement).checked)} />
-          Couper la voix
-        </label>
-        <button class="btn small ghost" onClick={stop}>
-          <IconSquare size={16} />
-          Arrêter
-        </button>
-      </div>
-
-      <div class="controls">
-        {!started && <button class="btn primary grow" onClick={start}><IconPlay size={20} />Démarrer</button>}
-        {started && !paused && <button class="btn grow" onClick={pause}><IconPause size={20} />Pause</button>}
-        {started && paused && <button class="btn primary grow" onClick={resume}><IconPlay size={20} />Reprendre</button>}
-        {started && <button class="btn" onClick={skip}><IconSkip size={20} />Passer</button>}
+      <p class="d phase">{phase === 'rest' ? 'Repos' : 'Travail'}</p>
+      <div class="countdown" role="timer" aria-label="Temps restant">{mmss(pos.remainingSec)}</div>
+      <div class="segbar" aria-hidden="true"><i style={`width:${progress}%`} /></div>
+      <div class="rticks" role="img" aria-label={`Round ${seg.roundIndex + 1} sur ${seg.roundsTotal}`}>
+        {Array.from({ length: seg.roundsTotal }, (_, i) => (
+          <i key={i} class={i < seg.roundIndex ? 'done' : i === seg.roundIndex ? 'now' : ''} />
+        ))}
       </div>
 
+      <div class="ex">
+        <h1 class="d ex-name">{seg.kind === 'repos' ? 'Repos' : ex?.name ?? seg.exerciseId}</h1>
+        {seg.kind === 'travail' && ex && <p class="cue">{seg.cue ?? ex.intensity.cue}</p>}
+      </div>
       {seg.kind === 'travail' && ex && (
-        <>
-          <div class="card">
-            <p><strong>{seg.cue ?? ex.intensity.cue}</strong></p>
-            <p class="muted">Effort visé : {ex.intensity.rpe}/10</p>
-          </div>
-          <details class="howto" open>
-            <summary><IconChevron size={20} />Comment faire</summary>
-            <ul>{ex.howTo.map((h) => <li key={h}>{h}</li>)}</ul>
-            <h2>Erreurs à éviter</h2>
-            <ul>{ex.mistakes.map((m) => <li key={m}>{m}</li>)}</ul>
-          </details>
-        </>
+        <details class="howto">
+          <summary>
+            Comment faire
+            <IconChevron size={18} />
+          </summary>
+          <ul>{ex.howTo.map((h) => <li key={h}>{h}</li>)}</ul>
+          <span class="caps">Erreurs à éviter</span>
+          <ul>{ex.mistakes.map((m) => <li key={m}>{m}</li>)}</ul>
+          <p class="hint">Effort visé : {ex.intensity.rpe}/10</p>
+        </details>
       )}
-      {nextWork && (
-        <p class={seg.kind === 'repos' ? 'next strong' : 'muted'}>
-          {seg.kind === 'repos' ? 'Après le repos' : 'Ensuite'} : {next?.name ?? nextWork.exerciseId} (round {nextWork.roundIndex + 1}/{nextWork.roundsTotal})
-        </p>
-      )}
+
+      <div class="dock">
+        {nextWork && (
+          <p class="next-row">
+            <span>Ensuite</span>
+            <b>{next?.name ?? nextWork.exerciseId} · round {nextWork.roundIndex + 1}/{nextWork.roundsTotal}</b>
+          </p>
+        )}
+        <div class="controls">
+          {!started && <button class="btn red" onClick={start}>Démarrer</button>}
+          {started && !paused && <button class="btn ink" onClick={pause}>Pause</button>}
+          {started && paused && <button class="btn red" onClick={resume}>Reprendre</button>}
+          {started && <button class="btn" onClick={skip}>Passer</button>}
+        </div>
+      </div>
     </section>
   )
 }

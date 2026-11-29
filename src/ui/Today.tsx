@@ -1,22 +1,92 @@
 import { useEffect, useState } from 'preact/hooks'
-import { addDays, daysBetween, formatDateFR } from '../domain/dates'
+import { addDays, daysBetween, formatDateFR, weekdayOf } from '../domain/dates'
+import { FITNESS_KINDS, formatDelta, formatValue, homeStats, latestWithDelta } from '../domain/fitness'
 import { planDay, type DayPlan } from '../domain/planner'
-import type { MorningCheck, Profile } from '../domain/types'
+import { trainingStreak } from '../domain/streak'
+import type { FitnessKind, FitnessTest, Light, MorningCheck, Profile, SessionLog } from '../domain/types'
 import { weightStatus } from '../domain/weight'
 import { lastBackupDate } from '../storage/backup'
 import { TEMPLATES } from '../library/templates'
-import { IconCaution, IconLock, IconPen, IconPlay, LIGHT, QualityChip, qualityKey } from './icons'
+import { DAY_LETTERS, DAY_NAMES, longDate, shortDate } from './format'
+import { IconArrow, IconChevron, IconTheme, QUALITY_LABEL } from './icons'
 import { LOAD_ERROR, useStore } from './storeContext'
+import { nextTheme, THEME_LABEL, useTheme } from './theme'
 
 interface Loaded {
   plan: DayPlan
   check: MorningCheck | undefined
   weight: ReturnType<typeof weightStatus>
+  logs: SessionLog[]
+  tests: FitnessTest[]
+}
+
+const STATUS_WORD: Record<Light, string> = { vert: 'En forme', orange: 'Prudence', rouge: 'Repos', inconnu: 'Pas de bilan' }
+/** Raisons qui ne disent rien de plus que le mot du statut. */
+const SILENT = new Set(['Tout est bon ce matin.', 'Pas de bilan ce matin : règles de base seulement.'])
+
+/** « Énergie basse (≤ 2/5). » → « Énergie basse » ; « Tu es malade : on ne s'entraîne pas. » → « Tu es malade ». */
+function shortReason(r: string): string {
+  return r.split(' : ')[0].replace(/\s*\(.*?\)/g, '').replace(/[.…]+$/, '').trim()
 }
 
 function backupDue(today: string): boolean {
   const last = lastBackupDate()
   return last === null || daysBetween(last, today) > 7
+}
+
+function ThemeToggle() {
+  const [pref, setPref] = useTheme()
+  return (
+    <button type="button" class="caps theme-btn" aria-label={`Thème : ${THEME_LABEL[pref]}. Changer de thème`} onClick={() => setPref(nextTheme(pref))}>
+      <IconTheme size={15} />
+      {THEME_LABEL[pref]}
+    </button>
+  )
+}
+
+function WeekTicks({ today, logs, restDay }: { today: string; logs: SessionLog[]; restDay: number }) {
+  const start = addDays(today, -(weekdayOf(today) - 1))
+  const trained = new Set(logs.map((l) => l.date))
+  return (
+    <ol class="ticks" aria-label="Cette semaine">
+      {DAY_LETTERS.map((letter, i) => {
+        const date = addDays(start, i)
+        const done = trained.has(date)
+        const isToday = date === today
+        const rest = !done && i + 1 === restDay
+        const cls = [done && 'done', rest && 'rest', isToday && 'today'].filter(Boolean).join(' ')
+        const state = done ? 'entraîné' : rest ? 'repos' : isToday ? "aujourd'hui" : date < today ? 'rien noté' : 'à venir'
+        return (
+          <li key={date} class={cls} aria-current={isToday ? 'date' : undefined}>
+            <span aria-hidden="true">{letter}</span>
+            <span class="sr-only">
+              {DAY_NAMES[i]} : {state}
+            </span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+function Stat({ kind, tests }: { kind: FitnessKind; tests: FitnessTest[] }) {
+  const r = latestWithDelta(tests, kind)
+  return (
+    <a class="stat" href="#/test">
+      <span class="caps">{FITNESS_KINDS[kind].label}</span>
+      <span class="d v">{r ? formatValue(kind, r.latest.value) : '—'}</span>
+      <span class="t">
+        {!r && <u>Faire un test</u>}
+        {r && r.delta === undefined && `le ${shortDate(r.latest.date)}`}
+        {r && r.delta !== undefined && r.previous && (
+          <>
+            <b>{formatDelta(kind, r.delta)}</b>{' '}
+            depuis le {shortDate(r.previous.date)}
+          </>
+        )}
+      </span>
+    </a>
+  )
 }
 
 export function Today({ profile, today }: { profile: Profile; today: string }) {
@@ -27,15 +97,16 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
   useEffect(() => {
     let cancelled = false
     ;(async () => {
-      const [checks, logs, events] = await Promise.all([
+      const [checks, logs, events, tests] = await Promise.all([
         store.listChecks(),
         store.listLogs(),
         store.listEvents(),
+        store.listTests(),
       ])
       const check = checks.find((c) => c.date === today)
       const plan = planDay({ today, profile, check, checks, logs, events })
       const weight = weightStatus(profile, checks, today)
-      if (!cancelled) setData({ plan, check, weight })
+      if (!cancelled) setData({ plan, check, weight, logs, tests })
     })().catch(() => {
       if (!cancelled) setError(true)
     })
@@ -44,81 +115,94 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
     }
   }, [store, profile, today])
 
-  if (error) return <p class="banner error" role="alert">{LOAD_ERROR}</p>
-  if (!data) return <p class="muted">Chargement…</p>
-  const { plan, check, weight } = data
+  const header = (
+    <div class="top">
+      <span class="caps">{longDate(today)}</span>
+      <ThemeToggle />
+    </div>
+  )
+  if (error) return <section class="home">{header}<p class="banner error" role="alert">{LOAD_ERROR}</p></section>
+  if (!data) return <section class="home">{header}<p class="muted" style="margin-top:22px">Chargement…</p></section>
+  const { plan, check, weight, logs, tests } = data
   const noOpposition = plan.locks.some((l) => l.kind === 'aucune_boxe' || l.kind === 'aucune_opposition')
+  const streak = trainingStreak(today, logs, profile.restDay)
 
-  const light = LIGHT[plan.light]
-  const reasons = plan.reasons.filter((r) => !plan.locks.some((l) => l.reason === r))
+  // Les raisons déjà dites par un verrou ne sont pas répétées.
+  const reasons = plan.reasons.filter((r) => !plan.locks.some((l) => l.reason === r) && !SILENT.has(r))
+  const first = reasons[0]
+  const statusText = first && plan.light !== 'vert' && plan.light !== 'inconnu' ? `${STATUS_WORD[plan.light]} · ${shortReason(first)}` : STATUS_WORD[plan.light]
+  const shownInStatus = statusText.includes('·') && first && `${shortReason(first)}.` === first
+  const moreReasons = shownInStatus ? reasons.slice(1) : reasons
+  const [a, b] = plan.options
+  const tplA = a ? TEMPLATES[a.templateCode] : undefined
+  const [runKind, powerKind] = homeStats(tests)
 
   return (
-    <section>
-      <h1>Aujourd'hui</h1>
-      <div class={`hero l-${plan.light}`}>
-        <div class="hero-head">
-          <light.Icon size={30} />
-          <p class="hero-label">{light.label}</p>
-        </div>
-        {reasons.length > 0 && (
-          <ul class="reasons">
-            {reasons.map((r) => (
-              <li key={r}>{r}</li>
-            ))}
-          </ul>
-        )}
-        {!check && (
-          <a class="btn primary" href="#/bilan">
-            Faire mon bilan (30 s)
-          </a>
-        )}
+    <section class="home">
+      {header}
+      <div class="streak">
+        <span class="d streak-n">{streak}</span>
+        <span class="d streak-l">
+          {streak > 1 ? 'jours' : 'jour'}
+          <br />
+          d'affilée
+        </span>
       </div>
-      {plan.club && (
-        <div class="card">
-          <h2>Club aujourd'hui</h2>
-          <p>
-            {plan.club.start} – {plan.club.end}
-          </p>
-          {noOpposition && (
-            <p class="lock-inline">
-              <IconLock size={18} />
-              Pas de sparring ni de combat au club
-            </p>
-          )}
-          {plan.clubNote && <p class="muted">{plan.clubNote}</p>}
-          <a class="btn" href="#/noter?origin=club">
-            Noter la séance du club
-          </a>
-        </div>
+      <WeekTicks today={today} logs={logs} restDay={profile.restDay} />
+
+      <hr class="rule" />
+      <div class="stats">
+        <Stat kind={runKind} tests={tests} />
+        <Stat kind={powerKind} tests={tests} />
+      </div>
+      <hr class="rule" />
+
+      <div class="today-h">
+        <span class="caps">Aujourd'hui</span>
+        <span class="form">
+          <span class={`dot ${plan.light}`} aria-hidden="true" />
+          {statusText}
+        </span>
+      </div>
+      {moreReasons.length > 0 && (
+        <ul class="reasons">
+          {moreReasons.map((r) => (
+            <li key={r}>{r}</li>
+          ))}
+        </ul>
       )}
-      {plan.options.map((o, i) => {
-        const tpl = TEMPLATES[o.templateCode]
-        return (
-          <div class={`card option${tpl ? ` q-${qualityKey(tpl.quality)}` : ''}`} key={o.templateCode}>
-            <div class="option-meta">
-              {i === 0 && <span class="tag">Recommandée</span>}
-              {tpl && <QualityChip quality={tpl.quality} />}
-            </div>
-            <h2>
-              {i === 0 ? 'Option A' : 'Option B'} : {o.title}
-            </h2>
-            <p>
-              {o.durationMin} min · effort visé {o.rpeTarget}/10
-            </p>
-            <p class="muted">{o.why}</p>
-            <a class={i === 0 ? 'btn primary' : 'btn'} href={`#/seance/${o.templateCode}?vf=${o.volumeFactor}`}>
-              <IconPlay size={18} />
-              Commencer
-            </a>
-          </div>
-        )
-      })}
+      {!check && (
+        <a class="btn red go bilan-cta" href="#/bilan">
+          <span>Faire mon bilan (30 s)</span>
+          <IconArrow />
+        </a>
+      )}
+
+      {a && (
+        <>
+          <h1 class="d session-title">{a.title}</h1>
+          <p class="meta">
+            {a.durationMin} min · effort {a.rpeTarget}/10{tplA ? ` · ${QUALITY_LABEL[tplA.quality]}` : ''}
+          </p>
+          <a class={check ? 'btn red go' : 'btn go'} href={`#/seance/${a.templateCode}?vf=${a.volumeFactor}`}>
+            <span>Commencer</span>
+            <IconArrow />
+          </a>
+        </>
+      )}
+      {!a && <h1 class="d session-title">Repos</h1>}
+      {b && (
+        <p class="alt">
+          Autre choix :{' '}
+          <a href={`#/seance/${b.templateCode}?vf=${b.volumeFactor}`}>
+            {b.title}, {b.durationMin} min
+          </a>
+        </p>
+      )}
+
       {plan.locks.length > 0 && (
-        <div class="card locks">
-          <h2 class="locks-head">
-            <IconLock size={22} />
-            Verrou
-          </h2>
+        <div class="lock-line" role="note">
+          <span class="k">Verrou</span>
           <ul>
             {plan.locks.map((l) => (
               <li key={l.kind + l.reason}>
@@ -129,26 +213,53 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
           </ul>
         </div>
       )}
-      <a class="btn" href="#/noter">
-        <IconPen size={18} />
-        Noter une séance
-      </a>
-      {check && (
-        <a class="btn" href="#/bilan">
-          Modifier mon bilan
+
+      {plan.club && (
+        <div class="club">
+          <hr class="rule" />
+          <div class="today-h">
+            <span class="caps">Club aujourd'hui</span>
+            <span class="d club-time tabnum">
+              {plan.club.start} – {plan.club.end}
+            </span>
+          </div>
+          {noOpposition && (
+            <p class="lock-line">
+              <span class="k">Verrou</span>
+              <span>Pas de sparring ni de combat au club</span>
+            </p>
+          )}
+          {plan.clubNote && <p class="note">{plan.clubNote}</p>}
+        </div>
+      )}
+
+      <nav class="quiet" aria-label="Autres actions">
+        {plan.club && (
+          <a class="row" href="#/noter?origin=club">
+            Noter la séance du club
+            <IconChevron size={18} />
+          </a>
+        )}
+        <a class="row" href="#/noter">
+          Noter une séance
+          <IconChevron size={18} />
         </a>
-      )}
-      <p class="weight">
-        Poids prévu : {weight.planned.toFixed(1)} kg · moyenne 7 jours :{' '}
-        {weight.avg === null ? 'pas assez de pesées' : `${weight.avg.toFixed(1)} kg`}
-      </p>
-      {weight.alert && (
-        <p class="banner">
-          <IconCaution size={18} />
-          {weight.alert}
+        {check && (
+          <a class="row" href="#/bilan">
+            Modifier mon bilan
+            <IconChevron size={18} />
+          </a>
+        )}
+      </nav>
+
+      <div class="foot">
+        <p>
+          Poids prévu : {weight.planned.toFixed(1)} kg · moyenne 7 jours :{' '}
+          {weight.avg === null ? 'pas assez de pesées' : `${weight.avg.toFixed(1)} kg`}
         </p>
-      )}
-      {backupDue(today) && <p class="quiet">Pense à faire une sauvegarde de tes données (Réglages).</p>}
+        {weight.alert && <p class="warn">{weight.alert}</p>}
+        {backupDue(today) && <p>Pense à faire une sauvegarde de tes données (Réglages).</p>}
+      </div>
     </section>
   )
 }
