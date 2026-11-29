@@ -133,4 +133,41 @@ describe('activeLocks', () => {
     const logs = [log('2026-12-05', { sparring: { rounds: 4, intensity: 3, headContact: false } })]
     expect(activeLocks('2026-12-06', [], [], logs, profile)).toEqual([])
   })
+
+  describe('verrous jamais effaçables (R7)', () => {
+    it('KO puis points 10 jours plus tard: le verrou KO reste actif au jour 20', () => {
+      const events = [ev('a', '2026-12-05', 'ko'), ev('p', '2026-12-15', 'points')]
+      const l = activeLocks('2026-12-25', events, [], [], profile)
+      expect(l).toHaveLength(1)
+      expect(l[0].until).toBe('2027-01-04')
+    })
+
+    it('3 KO puis points 30 jours après: le verrou de 182 jours reste actif', () => {
+      const events = [
+        ev('a', '2026-03-01', 'ko'), ev('b', '2026-06-01', 'ko'), ev('c', '2026-09-01', 'ko'),
+        ev('p', '2026-10-01', 'points'),
+      ]
+      const l = activeLocks('2026-10-02', events, [], [], profile)
+      expect(l.some((x) => x.until === '2027-03-02')).toBe(true)
+    })
+
+    it('abandon puis KO: 60 jours pour le KO', () => {
+      const events = [ev('a', '2026-12-01', 'abandon'), ev('b', '2026-12-05', 'ko')]
+      const l = activeLocks('2026-12-06', events, [], [], profile)
+      expect(l.map((x) => x.until).sort()).toEqual(['2026-12-15', '2027-02-03'])
+    })
+
+    it('rappel médical présent aux jours 14 et 20, absent aux jours 13 et 21', () => {
+      const events = [ev('a', '2026-12-05', 'ko')]
+      const has = (d: string) => activeLocks(d, events, [], [], profile)[0].reason.includes('J14')
+      expect(has('2026-12-19')).toBe(true)
+      expect(has('2026-12-25')).toBe(true)
+      expect(has('2026-12-18')).toBe(false)
+      expect(has('2026-12-26')).toBe(false)
+    })
+
+    it('un événement daté après aujourd’hui est ignoré', () => {
+      expect(activeLocks('2026-12-01', [ev('a', '2026-12-05', 'ko')], [], [], profile)).toEqual([])
+    })
+  })
 })

@@ -2,31 +2,33 @@ import { addDays, daysBetween } from './dates'
 import type { ISODate, Lock, MedicalEvent, MorningCheck, Profile, SessionLog } from './types'
 
 const CHAIN_TYPES: ReadonlyArray<MedicalEvent['type']> = ['abandon', 'ko', 'rsc_tete']
-const OUTCOME_TYPES: ReadonlyArray<MedicalEvent['type']> = ['points', ...CHAIN_TYPES]
 
 const isActive = (today: ISODate, l: Lock) => l.until === null || today < l.until
 
 function fightLocks(today: ISODate, events: MedicalEvent[]): Lock[] {
-  const past = events.filter((e) => e.date <= today).sort((a, b) => a.date.localeCompare(b.date))
+  const past = events
+    .filter((e) => e.date <= today)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
   const locks: Lock[] = []
 
-  const outcomes = past.filter((e) => OUTCOME_TYPES.includes(e.type))
+  // Chaque abandon/ko/rsc_tete a son propre verrou ; un `points` ne fait que remettre le compteur à zéro.
   let chain = 0
-  for (let i = outcomes.length - 1; i >= 0 && CHAIN_TYPES.includes(outcomes[i].type); i--) chain++
-  if (chain > 0) {
-    const last = outcomes[outcomes.length - 1]
+  for (const e of past) {
+    if (e.type === 'points') { chain = 0; continue }
+    if (!CHAIN_TYPES.includes(e.type)) continue
+    chain++
     let days: number
     let label: string
     if (chain >= 3) { days = 182; label = `${chain} KO/arrêts de suite` }
     else if (chain === 2) { days = 60; label = '2 KO/arrêts de suite' }
-    else if (last.type === 'abandon') { days = 14; label = 'abandon' }
-    else { days = 30; label = last.type === 'ko' ? 'KO' : 'arrêt pour coup à la tête' }
-    let reason = `Pas de boxe : ${label}, ${days} jours depuis le ${last.date}.`
-    const since = daysBetween(last.date, today)
-    if (last.type !== 'abandon' && since >= 14 && since <= 20) {
+    else if (e.type === 'abandon') { days = 14; label = 'abandon' }
+    else { days = 30; label = e.type === 'ko' ? 'KO' : 'arrêt pour coup à la tête' }
+    let reason = `Pas de boxe : ${label}, ${days} jours depuis le ${e.date}.`
+    const since = daysBetween(e.date, today)
+    if (e.type !== 'abandon' && since >= 14 && since <= 20) {
       reason += ' Fais ton examen médical entre J14 et J20.'
     }
-    locks.push({ kind: 'aucune_boxe', until: addDays(last.date, days), reason })
+    locks.push({ kind: 'aucune_boxe', until: addDays(e.date, days), reason })
   }
 
   for (const e of past) {
