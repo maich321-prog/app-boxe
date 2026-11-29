@@ -14,6 +14,7 @@ import { nextTheme, THEME_LABEL, useTheme } from './theme'
 
 interface Loaded {
   plan: DayPlan
+  preview: DayPlan | null
   check: MorningCheck | undefined
   weight: ReturnType<typeof weightStatus>
   logs: SessionLog[]
@@ -44,7 +45,7 @@ function ThemeToggle() {
   )
 }
 
-function WeekTicks({ today, logs, restDay }: { today: string; logs: SessionLog[]; restDay: number }) {
+function WeekTicks({ today, logs, restDay, startDate }: { today: string; logs: SessionLog[]; restDay: number; startDate: string }) {
   const start = addDays(today, -(weekdayOf(today) - 1))
   const trained = new Set(logs.map((l) => l.date))
   return (
@@ -53,9 +54,10 @@ function WeekTicks({ today, logs, restDay }: { today: string; logs: SessionLog[]
         const date = addDays(start, i)
         const done = trained.has(date)
         const isToday = date === today
-        const rest = !done && i + 1 === restDay
-        const cls = [done && 'done', rest && 'rest', isToday && 'today'].filter(Boolean).join(' ')
-        const state = done ? 'entraîné' : rest ? 'repos' : isToday ? "aujourd'hui" : date < today ? 'rien noté' : 'à venir'
+        const before = !done && date < startDate
+        const rest = !done && !before && i + 1 === restDay
+        const cls = [done && 'done', before && 'before', rest && 'rest', isToday && !before && 'today'].filter(Boolean).join(' ')
+        const state = done ? 'entraîné' : before ? 'avant le début' : rest ? 'repos' : isToday ? "aujourd'hui" : date < today ? 'rien noté' : 'à venir'
         return (
           <li key={date} class={cls} aria-current={isToday ? 'date' : undefined}>
             <span aria-hidden="true">{letter}</span>
@@ -106,7 +108,9 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
       const check = checks.find((c) => c.date === today)
       const plan = planDay({ today, profile, check, checks, logs, events })
       const weight = weightStatus(profile, checks, today)
-      if (!cancelled) setData({ plan, check, weight, logs, tests })
+      const sd = profile.startDate
+      const preview = sd && today < sd ? planDay({ today: sd, profile, check: undefined, checks, logs, events }) : null
+      if (!cancelled) setData({ plan, preview, check, weight, logs, tests })
     })().catch(() => {
       if (!cancelled) setError(true)
     })
@@ -123,14 +127,17 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
   )
   if (error) return <section class="home">{header}<p class="banner error" role="alert">{LOAD_ERROR}</p></section>
   if (!data) return <section class="home">{header}<p class="muted" style="margin-top:22px">Chargement…</p></section>
-  const { plan, check, weight, logs, tests } = data
+  const { plan, preview, check, weight, logs, tests } = data
+  const startDate = profile.startDate ?? ''
+  const beforeStart = startDate !== '' && today < startDate
   const noOpposition = plan.locks.some((l) => l.kind === 'aucune_boxe' || l.kind === 'aucune_opposition')
-  const streak = trainingStreak(today, logs, profile.restDay)
+  const streak = beforeStart ? 0 : trainingStreak(today, logs, profile.restDay)
 
   // Les raisons déjà dites par un verrou ne sont pas répétées.
-  const reasons = plan.reasons.filter((r) => !plan.locks.some((l) => l.reason === r) && !SILENT.has(r))
+  const reasons = beforeStart ? [] : plan.reasons.filter((r) => !plan.locks.some((l) => l.reason === r) && !SILENT.has(r))
   const first = reasons[0]
-  const statusText = first && plan.light !== 'vert' && plan.light !== 'inconnu' ? `${STATUS_WORD[plan.light]} · ${shortReason(first)}` : STATUS_WORD[plan.light]
+  const startText = beforeStart ? `Ton entraînement commence ${DAY_NAMES[weekdayOf(startDate) - 1]} ${startDate.slice(8, 10)}/${startDate.slice(5, 7)}.` : ''
+  const statusText = beforeStart ? startText : first && plan.light !== 'vert' && plan.light !== 'inconnu' ? `${STATUS_WORD[plan.light]} · ${shortReason(first)}` : STATUS_WORD[plan.light]
   const shownInStatus = statusText.includes('·') && first && `${shortReason(first)}.` === first
   const moreReasons = shownInStatus ? reasons.slice(1) : reasons
   const [a, b] = plan.options
@@ -148,7 +155,7 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
           d'affilée
         </span>
       </div>
-      <WeekTicks today={today} logs={logs} restDay={profile.restDay} />
+      <WeekTicks today={today} logs={logs} restDay={profile.restDay} startDate={startDate} />
 
       <hr class="rule" />
       <div class="stats">
@@ -160,7 +167,7 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
       <div class="today-h">
         <span class="caps">Aujourd'hui</span>
         <span class="form">
-          <span class={`dot ${plan.light}`} aria-hidden="true" />
+          <span class={`dot ${beforeStart ? 'inconnu' : plan.light}`} aria-hidden="true" />
           {statusText}
         </span>
       </div>
@@ -171,14 +178,25 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
           ))}
         </ul>
       )}
-      {!check && (
+      {!check && !beforeStart && (
         <a class="btn red go bilan-cta" href="#/bilan">
           <span>Faire mon bilan (30 s)</span>
           <IconArrow />
         </a>
       )}
 
-      {a && (
+      {beforeStart && preview?.options[0] && (
+        <>
+          <span class="caps preview-l">{startDate === addDays(today, 1) ? 'Demain' : DAY_NAMES[weekdayOf(startDate) - 1]}</span>
+          <h1 class="d session-title">{preview.options[0].title}</h1>
+          <p class="meta">
+            {preview.options[0].durationMin} min · effort {preview.options[0].rpeTarget}/10
+            {TEMPLATES[preview.options[0].templateCode] ? ` · ${QUALITY_LABEL[TEMPLATES[preview.options[0].templateCode].quality]}` : ''}
+          </p>
+        </>
+      )}
+      {beforeStart && !preview?.options[0] && <h1 class="d session-title">Repos</h1>}
+      {!beforeStart && a && (
         <>
           <h1 class="d session-title">{a.title}</h1>
           <p class="meta">
@@ -190,8 +208,8 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
           </a>
         </>
       )}
-      {!a && <h1 class="d session-title">Repos</h1>}
-      {b && (
+      {!beforeStart && !a && <h1 class="d session-title">Repos</h1>}
+      {!beforeStart && b && (
         <p class="alt">
           Autre choix :{' '}
           <a href={`#/seance/${b.templateCode}?vf=${b.volumeFactor}`}>
@@ -200,7 +218,7 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
         </p>
       )}
 
-      {plan.locks.length > 0 && (
+      {!beforeStart && plan.locks.length > 0 && (
         <div class="lock-line" role="note">
           <span class="k">Verrou</span>
           <ul>
@@ -214,7 +232,7 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
         </div>
       )}
 
-      {plan.club && (
+      {!beforeStart && plan.club && (
         <div class="club">
           <hr class="rule" />
           <div class="today-h">

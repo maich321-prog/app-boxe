@@ -81,12 +81,14 @@ export function Week({ profile, today }: { profile: Profile; today: string }) {
       </section>
     )
   const { checks, logs, events } = data
-  const chronic = chronicWeeklyMean(today, logs)
+  const startDate = profile.startDate ?? ''
+  const counted = startDate ? logs.filter((l) => l.date >= startDate) : logs
+  const chronic = chronicWeeklyMean(today, counted)
   const target = chronic >= 1500 ? chronic * 1.1 : chronic + 300
-  const load = weekLoad(start, logs)
+  const load = weekLoad(start, counted)
   const days = DAY_NAMES.map((_, i) => addDays(start, i))
   const doneDays = days.filter((d) => logs.some((l) => l.date === d)).length
-  const plannedDays = 7 - (profile.restDay >= 1 && profile.restDay <= 7 ? 1 : 0)
+  const plannedDays = days.filter((d, i) => d >= startDate && i + 1 !== profile.restDay).length
   // L'échelle de la barre va jusqu'à l'objectif + 20 % (ou la charge si elle le dépasse).
   const scale = Math.max(load, chronic === 0 ? load : target * 1.2, 1)
 
@@ -119,13 +121,23 @@ export function Week({ profile, today }: { profile: Profile; today: string }) {
           const done = logs.filter((l) => l.date === date)
           const isToday = date === today
           const isRest = i + 1 === profile.restDay
-          const cls = ['day', done.length > 0 && 'done', isToday && 'now', isRest && done.length === 0 && 'rest'].filter(Boolean).join(' ')
+          const before = date < startDate
+          const cls = ['day', before && done.length === 0 && 'before', done.length > 0 && 'done', isToday && 'now', isRest && done.length === 0 && 'rest'].filter(Boolean).join(' ')
           const letter = (
             <span class="k">
               <span aria-hidden="true">{DAY_LETTERS[i]}</span>
               <span class="sr-only">{DAY_NAMES[i]}</span>
             </span>
           )
+          if (done.length === 0 && before) {
+            return (
+              <div class={cls} key={date} aria-current={isToday ? 'date' : undefined}>
+                {letter}
+                <span class="t mut">—</span>
+                <span class="s mut" />
+              </div>
+            )
+          }
           if (done.length === 0) {
             const plan = planDay({ today: date, profile, check: checks.find((c) => c.date === date), checks, logs, events })
             const planned = isRest ? 'Repos' : plan.club ? 'Club' : plan.options[0]?.title ?? 'Repos'

@@ -234,6 +234,21 @@ describe('Today : séance du club', () => {
 })
 
 describe('Week', () => {
+  it('avant le début : pas de « Prévu » ni « À faire », dénominateur sans ces jours', async () => {
+    const store = createMemoryStore({ profile: { ...defaultProfile('2026-11-29'), startDate: '2026-12-02' } })
+    location.hash = '#/semaine'
+    render(<App store={store} today={TUE} />)
+    await screen.findByText('Semaine 49')
+    // lundi + mardi avant le début ; mercredi→samedi comptent, dimanche = repos
+    await waitFor(() => expect(document.querySelector('.week-sum .n')?.textContent?.replace(/s/g, '')).toBe('0/4'))
+    const rows = [...document.querySelectorAll('.day')]
+    expect(rows[0].classList.contains('before')).toBe(true)
+    expect(rows[1].classList.contains('before')).toBe(true)
+    expect(rows[0].textContent).toContain('—')
+    expect(rows[1].textContent).not.toMatch(/Prévu|À faire|Rien noté/)
+    expect(rows[2].textContent).toContain('Prévu')
+  })
+
   it('affiche 7 jours, les rounds à la tête et la phrase de prudence', async () => {
     const store = createMemoryStore({
       profile: defaultProfile('2026-11-29'),

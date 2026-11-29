@@ -53,7 +53,8 @@ export function priorConstraints(today: ISODate, logs: SessionLog[], profile: Pr
   // Séances de club non loguées : on suppose le RPE habituel.
   const all: SessionLog[] = [...logs]
   const first = logs.reduce((m, l) => (l.date < m ? l.date : m), logs[0].date)
-  for (let d = first; d < today; d = addDays(d, 1)) {
+  const from = profile.startDate && profile.startDate > first ? profile.startDate : first
+  for (let d = from; d < today; d = addDays(d, 1)) {
     const wd = weekdayOf(d)
     const slot = profile.clubSlots.find((s) => s.weekday === wd)
     if (!slot) continue

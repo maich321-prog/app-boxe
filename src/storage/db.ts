@@ -1,3 +1,4 @@
+import { addDays } from '../domain/dates'
 import { openDB as idbOpen, type DBSchema, type IDBPDatabase } from 'idb'
 import type {
   FitnessTest,
@@ -55,6 +56,7 @@ export function defaultProfile(today: ISODate): Profile {
     restDay: 7,
     shoulderRestriction: true,
     partnerAvailable: false,
+    startDate: addDays(today, 1),
   }
 }
 

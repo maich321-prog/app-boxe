@@ -299,6 +299,10 @@ export function Settings({
           {numField('startWeightKg', 'decimal')}
           {numField('targetWeightKg', 'decimal')}
           {numField('gainKgPerWeek', 'decimal')}
+          <label class="row">
+            <span>Début de l'entraînement</span>
+            <input class="inline wide" type="date" aria-label="Début de l'entraînement" value={p.startDate ?? ''} onInput={(e) => set({ startDate: e.currentTarget.value || undefined })} />
+          </label>
           <SwitchRow
             label="Restriction épaule"
             hint="Rien au-dessus de la tête"

@@ -50,8 +50,31 @@ describe('Today', () => {
   it('premier lancement : crée le profil par défaut', async () => {
     const store = createMemoryStore()
     render(<App store={store} today={TUE} />)
-    await screen.findByText(/Faire mon bilan/)
-    expect((await store.getProfile())?.weightPlanStart).toBe(TUE)
+    await screen.findByText(/Ton entraînement commence/)
+    const p = await store.getProfile()
+    expect(p?.weightPlanStart).toBe(TUE)
+    expect(p?.startDate).toBe('2026-12-02')
+  })
+
+  it('migration : profil sans startDate → demain, enregistré', async () => {
+    const { startDate: _s, ...old } = defaultProfile('2026-11-29')
+    const store = createMemoryStore({ profile: old })
+    render(<App store={store} today={TUE} />)
+    await screen.findByText("Ton entraînement commence mercredi 02/12.")
+    expect((await store.getProfile())?.startDate).toBe('2026-12-02')
+  })
+
+  it("avant le début : message, aperçu « Demain », ni Commencer ni bilan, série à 0", async () => {
+    const store = createMemoryStore({ profile: { ...defaultProfile('2026-11-29'), startDate: '2026-12-02' } })
+    render(<App store={store} today={TUE} />)
+    expect(await screen.findByText('Ton entraînement commence mercredi 02/12.')).toBeTruthy()
+    expect(screen.getByText('Demain')).toBeTruthy()
+    expect(screen.queryByText('Commencer')).toBeNull()
+    expect(screen.queryByText(/Faire mon bilan/)).toBeNull()
+    expect(document.querySelector('.streak-n')?.textContent).toBe('0')
+    const ticks = document.querySelectorAll('.ticks li')
+    expect([...ticks].slice(0, 2).every((li) => li.classList.contains('before'))).toBe(true)
+    expect([...ticks].slice(0, 6).some((li) => li.classList.contains('rest'))).toBe(false)
   })
 
   it('rappel de sauvegarde si jamais faite', async () => {

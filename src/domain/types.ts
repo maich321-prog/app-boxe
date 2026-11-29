@@ -21,6 +21,8 @@ export interface Profile {
   restDay: Weekday
   shoulderRestriction: boolean
   partnerAvailable: boolean
+  /** Premier jour d'entraînement : rien n'est prévu ni supposé avant. */
+  startDate?: ISODate
 }
 
 export interface PainEntry {

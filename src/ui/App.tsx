@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { toLocalISO } from '../domain/dates'
+import { addDays, toLocalISO } from '../domain/dates'
 import type { Profile } from '../domain/types'
 import { defaultProfile } from '../storage/db'
 import type { Store } from '../storage/store'
@@ -72,6 +72,9 @@ export function App({ store, today }: { store: Store; today?: string }) {
       let p = await store.getProfile()
       if (!p) {
         p = defaultProfile(day)
+        await store.saveProfile(p)
+      } else if (!p.startDate) {
+        p = { ...p, startDate: addDays(day, 1) }
         await store.saveProfile(p)
       }
       if (!cancelled) setProfile(p)

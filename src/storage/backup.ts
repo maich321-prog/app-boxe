@@ -101,6 +101,7 @@ const profileOk = shaped({
   restDay: range(1, 7),
   shoulderRestriction: bool,
   partnerAvailable: bool,
+  startDate: opt(date),
 })
 
 function listError(v: unknown, ok: (x: unknown) => boolean, label: string): string | null {

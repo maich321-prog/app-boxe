@@ -138,6 +138,8 @@ html.dark .switch:not(:checked)::after { background: var(--muted); }
 .ticks li.rest { color: var(--blue); border-bottom-color: var(--blue); }
 .ticks li.today { color: var(--red-text); font-weight: 700; border-bottom-color: var(--red); }
 .ticks li.today.done { border-bottom-color: var(--green); }
+.ticks li.before { color: var(--muted); opacity: 0.6; border-bottom-color: var(--rule); font-weight: 600; }
+.preview-l { display: block; margin-top: 24px; }
 .stats { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .stat { display: block; min-width: 0; text-decoration: none; }
 .stat + .stat { padding-left: 20px; border-left: 1px solid var(--rule); }
@@ -236,6 +238,8 @@ details.howto .caps { display: block; margin: 14px 0 6px; }
 .day.rest .k { color: var(--blue); }
 .day.now .k { color: var(--red-text); }
 .day .t { font-size: 16px; min-width: 0; }
+.day.before .k { color: var(--muted); opacity: 0.6; }
+.day .t.mut { color: var(--muted); }
 .day .t small { display: block; font-size: 13px; color: var(--muted); }
 .day .s { display: flex; align-items: center; gap: 8px; font-family: var(--display); font-weight: 700; font-size: 20px; }
 .day .s.mut { color: var(--muted); font-family: var(--body); font-weight: 600; font-size: 14px; }

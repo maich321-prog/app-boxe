@@ -114,3 +114,19 @@ describe('priorConstraints', () => {
     expect(r.clubAssumption[1]).toBe(6)
   })
 })
+
+describe('priorConstraints : date de début', () => {
+  // Club mercredi habituellement à RPE 9 (log vieux de plus de 28 jours) : le mercredi supposé serait un sommet.
+  const hard = ['2026-10-28', '2026-11-18'].map((date) => log({ id: date, date, origin: 'club', rpe: 9, durationMin: 90 }))
+  it('ne crée pas de club virtuel avant startDate', () => {
+    const assumed = priorConstraints('2026-12-03', hard, profile)
+    expect(assumed.maxClass).toBe('facile') // hier = mercredi supposé sommet
+    const withStart = priorConstraints('2026-12-03', hard, { ...profile, startDate: '2026-12-03' })
+    expect(withStart.maxClass).toBe('sommet')
+  })
+  it('garde la règle « pas avant le premier vrai log » même avec un startDate plus ancien', () => {
+    // le premier log est le jeudi 12/03 : aucun club supposé avant, même avec un startDate ancien
+    const r = priorConstraints('2026-12-04', [log({ date: '2026-12-03', rpe: 3, id: 'z' })], { ...profile, startDate: '2026-11-01' })
+    expect(r.maxClass).toBe('sommet')
+  })
+})
