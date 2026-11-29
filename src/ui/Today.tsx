@@ -100,7 +100,7 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
             {o.durationMin} min · effort visé {o.rpeTarget}/10
           </p>
           <p class="muted">{o.why}</p>
-          <a class="btn primary" href={`#/seance/${o.templateCode}`}>
+          <a class="btn primary" href={`#/seance/${o.templateCode}?vf=${o.volumeFactor}`}>
             Commencer
           </a>
         </div>

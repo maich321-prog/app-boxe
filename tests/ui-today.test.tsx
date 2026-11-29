@@ -28,6 +28,7 @@ describe('Today', () => {
     const store = createMemoryStore({ profile: defaultProfile('2026-11-29'), checks: [check()] })
     render(<App store={store} today={TUE} />)
     await waitFor(() => expect(screen.getAllByText('Commencer')).toHaveLength(2))
+    for (const a of screen.getAllByText('Commencer')) expect(a.getAttribute('href')).toMatch(/^#/seance/w+?vf=[d.]+$/)
     expect(screen.queryByText(/Faire mon bilan/)).toBeNull()
     expect(screen.getByText('vert')).toBeTruthy()
   })

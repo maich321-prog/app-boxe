@@ -1,0 +1,178 @@
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { buildTimeline, positionAt } from '../domain/timeline'
+import { EXERCISES } from '../library/exercises'
+import { TEMPLATES } from '../library/templates'
+import { beep, keepAwake, say, unlockAudio } from './audio'
+
+const UNKNOWN = "Cette séance n'existe pas."
+
+interface Saved {
+  startedAt: number | null
+  pausedTotal: number
+  pausedAt: number | null
+}
+
+const key = (code: string) => `seance:${code}`
+
+function load(code: string): Saved {
+  try {
+    const raw = sessionStorage.getItem(key(code))
+    if (raw) return JSON.parse(raw) as Saved
+  } catch {
+    /* ignoré */
+  }
+  return { startedAt: null, pausedTotal: 0, pausedAt: null }
+}
+
+function mmss(sec: number): string {
+  const s = Math.max(0, sec)
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+}
+
+export function Session({ code, volumeFactor }: { code: string; volumeFactor: number }) {
+  if (!TEMPLATES[code]) {
+    return (
+      <section>
+        <h1>Séance</h1>
+        <p class="banner error" role="alert">{UNKNOWN}</p>
+        <a class="btn" href="#/">Retour à Aujourd'hui</a>
+      </section>
+    )
+  }
+  return <Running code={code} volumeFactor={volumeFactor} />
+}
+
+function Running({ code, volumeFactor }: { code: string; volumeFactor: number }) {
+  const template = TEMPLATES[code]
+  const vf = Math.min(1, Math.max(0.3, Number.isFinite(volumeFactor) ? volumeFactor : 1))
+  const timeline = useMemo(() => buildTimeline(template, vf), [template, vf])
+  const [saved, setSaved] = useState<Saved>(() => load(code))
+  const [, setTick] = useState(0)
+  const [muted, setMuted] = useState(false)
+  const mutedRef = useRef(false)
+  mutedRef.current = muted
+  const announced = useRef(-1)
+  const warned = useRef(-1)
+
+  const update = (s: Saved) => {
+    setSaved(s)
+    try {
+      sessionStorage.setItem(key(code), JSON.stringify(s))
+    } catch {
+      /* ignoré */
+    }
+  }
+
+  const started = saved.startedAt !== null
+  const paused = saved.pausedAt !== null
+  const pos = started
+    ? positionAt(timeline, saved.startedAt!, saved.pausedTotal, saved.pausedAt ?? Date.now())
+    : { index: 0, remainingSec: timeline[0].durationSec, done: false }
+  const seg = timeline[pos.index]
+  const running = started && !paused && !pos.done
+
+  const finish = () => {
+    try {
+      sessionStorage.removeItem(key(code))
+    } catch {
+      /* ignoré */
+    }
+    location.hash = `#/noter?code=${encodeURIComponent(code)}&prpe=${template.rpeTarget}`
+  }
+
+  // Le minuteur sert seulement à redessiner ; le temps vient de l'horloge.
+  useEffect(() => {
+    if (!running) return
+    const id = setInterval(() => setTick((n) => n + 1), 250)
+    return () => clearInterval(id)
+  }, [running])
+
+  useEffect(() => {
+    if (!running) return
+    let release: (() => void) | undefined
+    let cancelled = false
+    keepAwake()
+      .then((r) => (cancelled ? r() : (release = r)))
+      .catch(() => {})
+    return () => {
+      cancelled = true
+      release?.()
+    }
+  }, [running])
+
+  // Annonce et bip au début de chaque segment.
+  useEffect(() => {
+    if (!running || announced.current === pos.index) return
+    announced.current = pos.index
+    beep(seg.kind === 'travail' ? 'debut' : 'fin')
+    const ex = EXERCISES[seg.exerciseId]
+    if (mutedRef.current) return
+    if (seg.kind === 'travail' && ex) say(`${ex.name}. ${seg.cue ?? ex.intensity.cue}`)
+    else if (seg.kind === 'repos') say('Repos.')
+  }, [running, pos.index])
+
+  useEffect(() => {
+    if (running && pos.remainingSec <= 10 && warned.current !== pos.index && seg.durationSec > 10) {
+      warned.current = pos.index
+      beep('10s')
+    }
+  }, [running, pos.index, pos.remainingSec])
+
+  useEffect(() => {
+    if (started && pos.done) {
+      beep('fin')
+      finish()
+    }
+  }, [started, pos.done])
+
+  const start = () => {
+    unlockAudio()
+    update({ startedAt: Date.now(), pausedTotal: 0, pausedAt: null })
+  }
+  const pause = () => update({ ...saved, pausedAt: Date.now() })
+  const resume = () => {
+    unlockAudio()
+    update({ ...saved, pausedTotal: saved.pausedTotal + (Date.now() - saved.pausedAt!), pausedAt: null })
+  }
+  // Avance l'horloge de ce qui reste du segment courant.
+  const skip = () => update({ ...saved, pausedTotal: saved.pausedTotal - pos.remainingSec * 1000 })
+
+  const ex = EXERCISES[seg.exerciseId]
+  const nextWork = timeline.slice(pos.index + 1).find((s) => s.kind === 'travail' && s.exerciseId !== seg.exerciseId)
+  const next = nextWork ? EXERCISES[nextWork.exerciseId] : undefined
+
+  return (
+    <section class="session">
+      <p class="muted">{template.title}</p>
+      <h1>{seg.kind === 'repos' ? 'Repos' : ex?.name ?? seg.exerciseId}</h1>
+      <div class="countdown" role="timer" aria-label="Temps restant">{mmss(pos.remainingSec)}</div>
+      <p class="round">Round {seg.roundIndex + 1}/{seg.roundsTotal}</p>
+
+      <div class="controls">
+        {!started && <button class="btn primary" onClick={start}>Démarrer</button>}
+        {started && !paused && <button class="btn" onClick={pause}>Pause</button>}
+        {started && paused && <button class="btn primary" onClick={resume}>Reprendre</button>}
+        {started && <button class="btn" onClick={skip}>Passer</button>}
+        <button class="btn" onClick={finish}>Arrêter</button>
+        <label class="toggle">
+          <input type="checkbox" checked={muted} onChange={(e) => setMuted((e.target as HTMLInputElement).checked)} />
+          Couper la voix
+        </label>
+      </div>
+
+      {seg.kind === 'travail' && ex && (
+        <>
+          <div class="card">
+            <p><strong>{seg.cue ?? ex.intensity.cue}</strong></p>
+            <p class="muted">Effort visé : {ex.intensity.rpe}/10</p>
+          </div>
+          <h2>Comment faire</h2>
+          <ul>{ex.howTo.map((h) => <li key={h}>{h}</li>)}</ul>
+          <h2>Erreurs à éviter</h2>
+          <ul>{ex.mistakes.map((m) => <li key={m}>{m}</li>)}</ul>
+        </>
+      )}
+      {next && <p class="muted">Ensuite : {next.name}</p>}
+    </section>
+  )
+}

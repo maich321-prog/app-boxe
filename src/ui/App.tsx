@@ -4,6 +4,7 @@ import type { Profile } from '../domain/types'
 import { defaultProfile } from '../storage/db'
 import type { Store } from '../storage/store'
 import { MorningForm } from './MorningForm'
+import { Session } from './Session'
 import { Settings } from './Settings'
 import { Today } from './Today'
 import { LOAD_ERROR, StoreContext } from './storeContext'
@@ -90,8 +91,12 @@ export function App({ store, today }: { store: Store; today?: string }) {
   else if (!profile) screen = <p class="muted">Chargement…</p>
   else if (route === '/bilan') screen = <MorningForm today={day} />
   else if (route === '/reglages') screen = <Settings profile={profile} onSaved={setProfile} today={day} />
-  else if (route.startsWith('/seance/')) screen = <Placeholder title="Séance" />
-  else if (route === '/noter') screen = <Placeholder title="Noter une séance" />
+  else if (route.startsWith('/seance/')) {
+    const [path, query = ''] = route.split('?')
+    const vf = parseFloat(new URLSearchParams(query).get('vf') ?? '1')
+    const code = decodeURIComponent(path.slice('/seance/'.length))
+    screen = <Session key={code} code={code} volumeFactor={Number.isFinite(vf) ? vf : 1} />
+  } else if (route.startsWith('/noter')) screen = <Placeholder title="Noter une séance" />
   else if (route === '/semaine') screen = <Placeholder title="Semaine" />
   else screen = <Today profile={profile} today={day} />
 
