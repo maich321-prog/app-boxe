@@ -93,7 +93,7 @@ export function createMemoryStore(seed: MemorySeed = {}): Store {
     async importBackup(json) {
       const parsed = parseBackup(json)
       if (!parsed.ok) return parsed
-      profile = parsed.data.profile
+      profile = parsed.data.profile ?? profile
       checks.clear()
       logs.clear()
       events.clear()

@@ -24,27 +24,81 @@ type Rec = Record<string, unknown>
 const isObj = (v: unknown): v is Rec =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
-const PROFILE_KEYS = [
-  'birthYear',
-  'startWeightKg',
-  'targetWeightKg',
-  'weightPlanStart',
-  'gainKgPerWeek',
-  'fightFormat',
-  'clubSlots',
-  'soloEarliest',
-  'restDay',
-  'shoulderRestriction',
-  'partnerAvailable',
-]
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const bool = (v: unknown): v is boolean => typeof v === 'boolean'
+const str = (v: unknown): v is string => typeof v === 'string' && v.length > 0
+const date = (v: unknown): boolean =>
+  typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+const hhmm = (v: unknown): boolean =>
+  typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
+const range = (lo: number, hi: number) => (v: unknown) => num(v) && v >= lo && v <= hi
+const oneOf = (...xs: string[]) => (v: unknown) => typeof v === 'string' && xs.includes(v)
+const opt = (f: (v: unknown) => boolean) => (v: unknown) => v === undefined || f(v)
+const arr = (f: (v: unknown) => boolean) => (v: unknown) => Array.isArray(v) && v.every(f)
 
-function arrayWithKeys(v: unknown, keys: string[], label: string): string | null {
+/** Each key of `shape` must satisfy its checker. */
+const shaped = (shape: Record<string, (v: unknown) => boolean>) => (v: unknown) =>
+  isObj(v) && Object.entries(shape).every(([k, f]) => f(v[k]))
+
+const pain = shaped({ zone: oneOf('main', 'epaule', 'autre'), score: num })
+const sparring = shaped({
+  rounds: num,
+  intensity: range(1, 4),
+  headContact: bool,
+  firstAttacks: opt(num),
+  guard: opt(range(0, 2)),
+  distance: opt(range(0, 2)),
+})
+const checkOk = shaped({
+  date,
+  sleepH: num,
+  muscle: range(1, 5),
+  energy: range(1, 5),
+  mood: range(1, 5),
+  weightKg: opt(num),
+  sick: bool,
+  headSymptoms: bool,
+  busyDay: bool,
+  pains: arr(pain),
+})
+const logOk = shaped({
+  id: str,
+  date,
+  origin: oneOf('club', 'solo'),
+  templateCode: opt(str),
+  durationMin: num,
+  rpe: num,
+  plannedRpe: opt(num),
+  sparring: opt(sparring),
+  pains: arr(pain),
+  estimated: opt(bool),
+  overrideOfLight: opt(oneOf('vert', 'orange', 'rouge', 'inconnu')),
+})
+const eventOk = shaped({
+  id: str,
+  date,
+  type: oneOf('points', 'abandon', 'ko', 'rsc_tete', 'perte_connaissance', 'blessure'),
+  clearedByDoctor: opt(bool),
+})
+const soloEarliestOk = (v: unknown) =>
+  isObj(v) && [1, 2, 3, 4, 5, 6, 7].every((d) => v[d] === null || hhmm(v[d]))
+const profileOk = shaped({
+  birthYear: num,
+  startWeightKg: num,
+  targetWeightKg: num,
+  weightPlanStart: date,
+  gainKgPerWeek: num,
+  fightFormat: shaped({ rounds: num, roundSec: num, restSec: num }),
+  clubSlots: arr(shaped({ weekday: range(1, 7), start: hhmm, end: hhmm })),
+  soloEarliest: soloEarliestOk,
+  restDay: range(1, 7),
+  shoulderRestriction: bool,
+  partnerAvailable: bool,
+})
+
+function listError(v: unknown, ok: (x: unknown) => boolean, label: string): string | null {
   if (!Array.isArray(v)) return `Sauvegarde invalide : « ${label} » doit être une liste.`
-  for (const item of v) {
-    if (!isObj(item) || keys.some((k) => !(k in item) || item[k] === undefined)) {
-      return `Sauvegarde invalide : un élément de « ${label} » est incomplet.`
-    }
-  }
+  if (!v.every(ok)) return `Sauvegarde invalide : un élément de « ${label} » est incorrect.`
   return null
 }
 
@@ -65,15 +119,13 @@ export function parseBackup(
     return { ok: false, error: 'Version de sauvegarde non prise en charge.' }
   }
   const profile = raw.profile
-  if (profile !== null && profile !== undefined) {
-    if (!isObj(profile) || PROFILE_KEYS.some((k) => !(k in profile))) {
-      return { ok: false, error: 'Sauvegarde invalide : le profil est incomplet.' }
-    }
+  if (profile !== null && profile !== undefined && !profileOk(profile)) {
+    return { ok: false, error: 'Sauvegarde invalide : le profil est incorrect.' }
   }
   const err =
-    arrayWithKeys(raw.checks, ['date', 'sleepH', 'pains'], 'checks') ??
-    arrayWithKeys(raw.logs, ['id', 'date', 'origin', 'durationMin', 'rpe', 'pains'], 'logs') ??
-    arrayWithKeys(raw.events, ['id', 'date', 'type'], 'events')
+    listError(raw.checks, checkOk, 'checks') ??
+    listError(raw.logs, logOk, 'logs') ??
+    listError(raw.events, eventOk, 'events')
   if (err) return { ok: false, error: err }
   return {
     ok: true,

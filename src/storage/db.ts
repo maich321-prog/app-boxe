@@ -96,24 +96,32 @@ export async function readAll(db: DB): Promise<AllData> {
   return { profile, checks, logs, events }
 }
 
-/** Replace everything in a single transaction: all or nothing. */
+/**
+ * Replace everything in a single transaction: all or nothing.
+ * A missing profile in `data` keeps the existing one.
+ */
 export async function replaceAll(db: DB, data: AllData): Promise<void> {
   const tx = db.transaction(['profile', 'checks', 'logs', 'events'], 'readwrite')
-  const profile = tx.objectStore('profile')
-  const checks = tx.objectStore('checks')
-  const logs = tx.objectStore('logs')
-  const events = tx.objectStore('events')
-  const ops: Promise<unknown>[] = [
-    profile.clear(),
-    checks.clear(),
-    logs.clear(),
-    events.clear(),
-  ]
-  if (data.profile) ops.push(profile.put(data.profile, PROFILE_KEY))
-  for (const c of data.checks) ops.push(checks.put(c))
-  for (const l of data.logs) ops.push(logs.put(l))
-  for (const e of data.events) ops.push(events.put(e))
+  tx.done.catch(() => {})
   try {
+    const profile = tx.objectStore('profile')
+    const checks = tx.objectStore('checks')
+    const logs = tx.objectStore('logs')
+    const events = tx.objectStore('events')
+    const ops: Promise<unknown>[] = []
+    // Swallow per-request rejections: a failure surfaces through the first
+    // rejection (or a synchronous throw) and the abort below.
+    const q = (p: Promise<unknown>) => {
+      p.catch(() => {})
+      ops.push(p)
+    }
+    q(checks.clear())
+    q(logs.clear())
+    q(events.clear())
+    if (data.profile) q(profile.put(data.profile, PROFILE_KEY))
+    for (const c of data.checks) q(checks.put(c))
+    for (const l of data.logs) q(logs.put(l))
+    for (const e of data.events) q(events.put(e))
     await Promise.all(ops)
   } catch (err) {
     try {
