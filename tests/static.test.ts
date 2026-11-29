@@ -27,3 +27,25 @@ describe('stockage persistant', () => {
     expect(main).toMatch(/navigator\.storage\?\.persist\?\.\(\)/)
   })
 })
+
+describe('iPhone : pas de glissement horizontal', () => {
+  it('html/body bloquent le débordement horizontal', () => {
+    const r = css.split(/\r?\n/).find((l) => l.startsWith('html, body {')) ?? ''
+    expect(r).toContain('overflow-x: hidden')
+    expect(r).toContain('overscroll-behavior-x: none')
+    expect(css).toContain('-webkit-text-size-adjust: 100%')
+  })
+
+  it('.app est bornée et coupe le débordement', () => {
+    expect(rule('.app')).toContain('overflow-x: clip')
+    expect(rule('.app')).toContain('max-width: 480px')
+  })
+
+  it('champs bornés, heures/dates sans apparence native, créneaux en grille', () => {
+    expect(rule('input, select, textarea')).toMatch(/box-sizing: border-box.*min-width: 0.*max-width: 100%/)
+    expect(rule("input[type='time'], input[type='date']")).toContain('-webkit-appearance: none')
+    expect(rule('.slots')).toContain('grid-template-columns: 1fr minmax(0, 7rem) minmax(0, 7rem)')
+    expect(rule('.tabbar')).toMatch(/width: 100%.*max-width: 480px.*margin: 0 auto/)
+    expect(rule('.countdown')).toContain('clamp(3.5rem, 22vw, 5.5rem)')
+  })
+})

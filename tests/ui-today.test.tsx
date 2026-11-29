@@ -30,7 +30,7 @@ describe('Today', () => {
     await waitFor(() => expect(screen.getAllByText('Commencer')).toHaveLength(2))
     for (const a of screen.getAllByText('Commencer')) expect(a.getAttribute('href')).toMatch(/^#\/seance\/\w+\?vf=[\d.]+$/)
     expect(screen.queryByText(/Faire mon bilan/)).toBeNull()
-    expect(screen.getByText('vert')).toBeTruthy()
+    expect(screen.getByText('Feu vert · go')).toBeTruthy()
   })
 
   it('avec un bilan rouge : feu rouge et raison', async () => {
@@ -39,7 +39,7 @@ describe('Today', () => {
       checks: [check({ sick: true })],
     })
     render(<App store={store} today={TUE} />)
-    expect(await screen.findByText('rouge')).toBeTruthy()
+    expect(await screen.findByText('Feu rouge · repos')).toBeTruthy()
     expect(screen.getByText(/Tu es malade/)).toBeTruthy()
   })
 
@@ -244,7 +244,7 @@ describe('Today : doublons et nouveau jour', () => {
   it("n'affiche le blocage épaule qu'une fois", async () => {
     const store = createMemoryStore({ profile: defaultProfile('2026-11-29'), checks: [check()] })
     render(<App store={store} today={TUE} />)
-    await screen.findByText('vert')
+    await screen.findByText('Feu vert · go')
     expect(screen.getAllByText(/Restriction d'épaule/)).toHaveLength(1)
   })
 

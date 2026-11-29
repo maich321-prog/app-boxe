@@ -3,6 +3,7 @@ import { buildTimeline, positionAt } from '../domain/timeline'
 import { EXERCISES } from '../library/exercises'
 import { TEMPLATES } from '../library/templates'
 import { beep, keepAwake, say, unlockAudio } from './audio'
+import { IconChevron, IconPause, IconPlay, IconSkip, IconSquare, QualityChip } from './icons'
 
 const UNKNOWN = "Cette séance n'existe pas."
 
@@ -167,23 +168,38 @@ function Running({ code, volumeFactor }: { code: string; volumeFactor: number })
   const nextWork = timeline.slice(pos.index + 1).find((s) => s.kind === 'travail')
   const next = nextWork ? EXERCISES[nextWork.exerciseId] : undefined
 
-  return (
-    <section class="session" onPointerDown={unlockAudio}>
-      <p class="muted">{template.title}</p>
-      <h1>{seg.kind === 'repos' ? 'Repos' : ex?.name ?? seg.exerciseId}</h1>
-      <div class="countdown" role="timer" aria-label="Temps restant">{mmss(pos.remainingSec)}</div>
-      <p class="round">Round {seg.roundIndex + 1}/{seg.roundsTotal}</p>
+  const phase = seg.kind === 'repos' ? 'rest' : 'work'
+  const final = started && pos.remainingSec <= 10 && seg.durationSec > 10
 
-      <div class="controls">
-        {!started && <button class="btn primary" onClick={start}>Démarrer</button>}
-        {started && !paused && <button class="btn" onClick={pause}>Pause</button>}
-        {started && paused && <button class="btn primary" onClick={resume}>Reprendre</button>}
-        {started && <button class="btn" onClick={skip}>Passer</button>}
-        <button class="btn" onClick={stop}>Arrêter</button>
+  return (
+    <section class={`session ph-${final ? 'final' : phase}`} onPointerDown={unlockAudio}>
+      <div class="session-top">
+        <QualityChip quality={template.quality} />
+        <p class="muted">{template.title}</p>
+      </div>
+      <h1>{seg.kind === 'repos' ? 'Repos' : ex?.name ?? seg.exerciseId}</h1>
+      <div class="clock">
+        <p class="phase">{phase === 'rest' ? 'REPOS' : 'TRAVAIL'}</p>
+        <div class="countdown" role="timer" aria-label="Temps restant">{mmss(pos.remainingSec)}</div>
+        <p class="round">Round {seg.roundIndex + 1}/{seg.roundsTotal}</p>
+      </div>
+
+      <div class="session-tools">
         <label class="toggle">
           <input type="checkbox" checked={muted} onChange={(e) => setMuted((e.target as HTMLInputElement).checked)} />
           Couper la voix
         </label>
+        <button class="btn small ghost" onClick={stop}>
+          <IconSquare size={16} />
+          Arrêter
+        </button>
+      </div>
+
+      <div class="controls">
+        {!started && <button class="btn primary grow" onClick={start}><IconPlay size={20} />Démarrer</button>}
+        {started && !paused && <button class="btn grow" onClick={pause}><IconPause size={20} />Pause</button>}
+        {started && paused && <button class="btn primary grow" onClick={resume}><IconPlay size={20} />Reprendre</button>}
+        {started && <button class="btn" onClick={skip}><IconSkip size={20} />Passer</button>}
       </div>
 
       {seg.kind === 'travail' && ex && (
@@ -192,10 +208,12 @@ function Running({ code, volumeFactor }: { code: string; volumeFactor: number })
             <p><strong>{seg.cue ?? ex.intensity.cue}</strong></p>
             <p class="muted">Effort visé : {ex.intensity.rpe}/10</p>
           </div>
-          <h2>Comment faire</h2>
-          <ul>{ex.howTo.map((h) => <li key={h}>{h}</li>)}</ul>
-          <h2>Erreurs à éviter</h2>
-          <ul>{ex.mistakes.map((m) => <li key={m}>{m}</li>)}</ul>
+          <details class="howto" open>
+            <summary><IconChevron size={20} />Comment faire</summary>
+            <ul>{ex.howTo.map((h) => <li key={h}>{h}</li>)}</ul>
+            <h2>Erreurs à éviter</h2>
+            <ul>{ex.mistakes.map((m) => <li key={m}>{m}</li>)}</ul>
+          </details>
         </>
       )}
       {nextWork && (

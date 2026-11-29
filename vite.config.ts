@@ -11,7 +11,7 @@ export default defineConfig(({ command, isPreview }) => ({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'] },
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'] },
       manifest: {
         name: 'App boxe',
         short_name: 'Boxe',

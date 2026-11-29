@@ -1,4 +1,6 @@
 import { render } from 'preact'
+import '@fontsource/barlow-condensed/latin-600.css'
+import '@fontsource/barlow-condensed/latin-700.css'
 import './index.css'
 import './ui/style.css'
 import { createIdbStore } from './storage/store'

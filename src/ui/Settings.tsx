@@ -1,3 +1,4 @@
+import { Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { formatDateFR } from '../domain/dates'
 import type { ClubSlot, MedicalEvent, Profile, Weekday } from '../domain/types'
@@ -246,7 +247,7 @@ export function Settings({
     <section>
       <h1>Réglages</h1>
       {msg && (
-        <p class={msg.error ? 'banner error' : 'banner'} role={msg.error ? 'alert' : 'status'}>
+        <p class={msg.error ? 'banner error' : 'banner ok'} role={msg.error ? 'alert' : 'status'}>
           {msg.text}
         </p>
       )}
@@ -257,13 +258,18 @@ export function Settings({
         {numField('gainKgPerWeek', 'decimal')}
 
         <h2>Club</h2>
-        {p.clubSlots.map((s, i) => (
-          <div class="row" key={i}>
-            <span class="day">{DAYS[s.weekday - 1]}</span>
-            <input type="time" aria-label={`Début ${DAYS[s.weekday - 1]}`} value={s.start} onInput={(e) => setSlot(i, { start: e.currentTarget.value })} />
-            <input type="time" aria-label={`Fin ${DAYS[s.weekday - 1]}`} value={s.end} onInput={(e) => setSlot(i, { end: e.currentTarget.value })} />
-          </div>
-        ))}
+        <div class="slots">
+          <span class="head" aria-hidden="true">Jour</span>
+          <span class="head" aria-hidden="true">Début</span>
+          <span class="head" aria-hidden="true">Fin</span>
+          {p.clubSlots.map((s, i) => (
+            <Fragment key={i}>
+              <span class="day">{DAYS[s.weekday - 1]}</span>
+              <input type="time" aria-label={`Début ${DAYS[s.weekday - 1]}`} value={s.start} onInput={(e) => setSlot(i, { start: e.currentTarget.value })} />
+              <input type="time" aria-label={`Fin ${DAYS[s.weekday - 1]}`} value={s.end} onInput={(e) => setSlot(i, { end: e.currentTarget.value })} />
+            </Fragment>
+          ))}
+        </div>
         <label class="field">
           Jour de repos
           <select value={p.restDay} onChange={(e) => set({ restDay: Number(e.currentTarget.value) as Weekday })}>

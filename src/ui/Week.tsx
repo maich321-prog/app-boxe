@@ -4,6 +4,7 @@ import { chronicWeeklyMean, dayClass, sessionClass, weekLoad } from '../domain/l
 import { planDay } from '../domain/planner'
 import type { DayClass, MedicalEvent, MorningCheck, Profile, SessionLog } from '../domain/types'
 import { TEMPLATES } from '../library/templates'
+import { QualityChip } from './icons'
 import { LOAD_ERROR, SAVE_ERROR, useStore } from './storeContext'
 
 const DAY_NAMES = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche']
@@ -76,18 +77,24 @@ export function Week({ profile, today }: { profile: Profile; today: string }) {
         const planned = plan.club ? 'Club' : plan.options[0]?.title ?? 'Repos'
         const cls: DayClass = dayClass(date, logs)
         return (
-          <div class={`card day-card ${cls}`} key={date}>
-            <h2>
-              <span class="capitalize">{name}</span> {date.slice(8)}/{date.slice(5, 7)}
-              {date === today ? " (aujourd'hui)" : ''}
+          <div class={`card day-card ${cls}${date === today ? ' today' : ''}`} key={date} aria-current={date === today ? 'date' : undefined}>
+            <h2 class="day-head">
+              <span class="grow">
+                <span class="capitalize">{name}</span> {date.slice(8)}/{date.slice(5, 7)}
+                {date === today ? <span class="today-tag"> (aujourd'hui)</span> : ''}
+              </span>
               <span class={`dayclass ${cls}`}>{cls}</span>
             </h2>
             <p class="muted">Prévu : {planned}</p>
             {done.length === 0 ? (
-              <p class="muted">Fait : rien noté</p>
+              <p class="muted">
+                <span aria-hidden="true">—</span>
+                <span class="sr-only">Fait : rien noté</span>
+              </p>
             ) : (
               done.map((l) => (
                 <div class="done" key={l.id}>
+                  {l.templateCode && TEMPLATES[l.templateCode] && <QualityChip quality={TEMPLATES[l.templateCode].quality} />}
                   <p>
                     Fait : {logTitle(l)} · {l.durationMin} min · effort {l.rpe}/10 ({sessionClass(l)})
                   </p>

@@ -9,6 +9,7 @@ import { LogForm } from './LogForm'
 import { Settings } from './Settings'
 import { Today } from './Today'
 import { Week } from './Week'
+import { IconSettings, IconToday, IconWeek } from './icons'
 import { LOAD_ERROR, StoreContext } from './storeContext'
 
 export function navigate(path: string) {
@@ -21,17 +22,18 @@ function currentRoute(): string {
 }
 
 function TabBar({ route }: { route: string }) {
-  const tab = (href: string, label: string, active: boolean) => (
+  const tab = (href: string, label: string, active: boolean, Icon: typeof IconToday) => (
     <a href={href} class={active ? 'tab active' : 'tab'} aria-current={active ? 'page' : undefined}>
+      <Icon size={22} />
       {label}
     </a>
   )
   const isToday = route !== '/semaine' && route !== '/reglages'
   return (
     <nav class="tabbar">
-      {tab('#/', "Aujourd'hui", isToday)}
-      {tab('#/semaine', 'Semaine', route === '/semaine')}
-      {tab('#/reglages', 'Réglages', route === '/reglages')}
+      {tab('#/', "Aujourd'hui", isToday, IconToday)}
+      {tab('#/semaine', 'Semaine', route === '/semaine', IconWeek)}
+      {tab('#/reglages', 'Réglages', route === '/reglages', IconSettings)}
     </nav>
   )
 }
