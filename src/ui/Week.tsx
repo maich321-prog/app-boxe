@@ -83,7 +83,7 @@ export function Week({ profile, today }: { profile: Profile; today: string }) {
                 <span class="capitalize">{name}</span> {date.slice(8)}/{date.slice(5, 7)}
                 {date === today ? <span class="today-tag"> (aujourd'hui)</span> : ''}
               </span>
-              <span class={`dayclass ${cls}`}>{cls}</span>
+              {done.length > 0 && <span class={`dayclass ${cls}`}>{cls}</span>}
             </h2>
             <p class="muted">Prévu : {planned}</p>
             {done.length === 0 ? (
