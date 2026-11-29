@@ -5,8 +5,10 @@ import { defaultProfile } from '../storage/db'
 import type { Store } from '../storage/store'
 import { MorningForm } from './MorningForm'
 import { Session } from './Session'
+import { LogForm } from './LogForm'
 import { Settings } from './Settings'
 import { Today } from './Today'
+import { Week } from './Week'
 import { LOAD_ERROR, StoreContext } from './storeContext'
 
 export function navigate(path: string) {
@@ -16,15 +18,6 @@ export function navigate(path: string) {
 function currentRoute(): string {
   const h = location.hash.replace(/^#/, '')
   return h === '' ? '/' : h
-}
-
-function Placeholder({ title }: { title: string }) {
-  return (
-    <section>
-      <h1>{title}</h1>
-      <p class="muted">Cet écran arrive bientôt.</p>
-    </section>
-  )
 }
 
 function TabBar({ route }: { route: string }) {
@@ -101,8 +94,21 @@ export function App({ store, today }: { store: Store; today?: string }) {
       code = null
     }
     screen = code === null ? <Today profile={profile} today={day} /> : <Session key={code} code={code} volumeFactor={Number.isFinite(vf) ? vf : 1} />
-  } else if (route === '/noter' || route.startsWith('/noter?')) screen = <Placeholder title="Noter une séance" />
-  else if (route === '/semaine') screen = <Placeholder title="Semaine" />
+  } else if (route === '/noter' || route.startsWith('/noter?')) {
+    const q = new URLSearchParams(route.split('?')[1] ?? '')
+    const prpe = q.get('prpe')
+    const o = q.get('origin')
+    screen = (
+      <LogForm
+        key={route}
+        profile={profile}
+        today={day}
+        code={q.get('code') ?? undefined}
+        plannedRpe={prpe !== null && prpe !== '' && Number.isFinite(Number(prpe)) ? Number(prpe) : undefined}
+        origin={o === 'club' || o === 'solo' ? o : undefined}
+      />
+    )
+  } else if (route === '/semaine') screen = <Week profile={profile} today={day} />
   else screen = <Today profile={profile} today={day} />
 
   return (

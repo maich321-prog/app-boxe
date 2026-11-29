@@ -89,6 +89,9 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
             {plan.club.start} – {plan.club.end}
           </p>
           {plan.clubNote && <p class="muted">{plan.clubNote}</p>}
+          <a class="btn" href="#/noter?origin=club">
+            Noter la séance du club
+          </a>
         </div>
       )}
       {plan.options.map((o, i) => (

@@ -1,0 +1,186 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { App } from '../src/ui/App'
+import { createMemoryStore } from '../src/storage/store'
+import { defaultProfile } from '../src/storage/db'
+import type { MorningCheck, SessionLog } from '../src/domain/types'
+
+const MON = '2026-11-30'
+const TUE = '2026-12-01'
+
+function check(o: Partial<MorningCheck> = {}): MorningCheck {
+  return { date: TUE, sleepH: 8, muscle: 4, energy: 4, mood: 4, sick: false, headSymptoms: false, busyDay: false, pains: [], ...o }
+}
+function log(o: Partial<SessionLog> = {}): SessionLog {
+  return { id: 'a', date: MON, origin: 'club', durationMin: 90, rpe: 6, pains: [], ...o }
+}
+
+beforeEach(() => {
+  location.hash = '#/'
+  localStorage.clear()
+})
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+describe('LogForm', () => {
+  it('club 90 min rpe 6 + sparring 3 rounds intensité 2 contact tête : saveLog avec date locale', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    location.hash = '#/noter?origin=club'
+    render(<App store={store} today={MON} />)
+    await screen.findByText('Noter une séance')
+    expect((screen.getByLabelText('Durée (minutes)') as HTMLInputElement).value).toBe('90')
+    fireEvent.click(screen.getByLabelText('Effort 6'))
+    fireEvent.click(screen.getByLabelText("J'ai fait du sparring"))
+    fireEvent.click(screen.getByLabelText('Intensité 2'))
+    fireEvent.click(screen.getByLabelText('Contact à la tête'))
+    fireEvent.click(screen.getByText('Enregistrer la séance'))
+    await waitFor(() => expect(location.hash).toBe('#/'))
+    const saved = await store.listLogs()
+    expect(saved).toHaveLength(1)
+    expect(saved[0]).toMatchObject({
+      date: MON,
+      origin: 'club',
+      durationMin: 90,
+      rpe: 6,
+      sparring: { rounds: 3, intensity: 2, headContact: true },
+    })
+    expect(saved[0].id).toBeTruthy()
+    expect(saved[0].overrideOfLight).toBeUndefined()
+  })
+
+  it('séance solo depuis un modèle : code, plannedRpe, durée préremplie', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    location.hash = '#/noter?code=T1_garde&prpe=4'
+    render(<App store={store} today={TUE} />)
+    await screen.findByText('Noter une séance')
+    expect((screen.getByLabelText('Durée (minutes)') as HTMLInputElement).value).toBe('42')
+    fireEvent.click(screen.getByLabelText('Effort 5'))
+    fireEvent.click(screen.getByText('Enregistrer la séance'))
+    await waitFor(async () => expect(await store.listLogs()).toHaveLength(1))
+    expect((await store.listLogs())[0]).toMatchObject({ origin: 'solo', templateCode: 'T1_garde', plannedRpe: 4, rpe: 5, date: TUE })
+  })
+
+  it("affiche les mêmes repères sur chaque bouton d'effort", async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    location.hash = '#/noter'
+    render(<App store={store} today={TUE} />)
+    await screen.findByText('Noter une séance')
+    expect(screen.getByLabelText('Effort 0').textContent).toContain('repos')
+    expect(screen.getByLabelText('Effort 3').textContent).toContain('facile (on parle)')
+    expect(screen.getByLabelText('Effort 7').textContent).toContain('dur')
+    expect(screen.getByLabelText('Effort 9').textContent).toContain('presque max')
+    expect(screen.getByLabelText('Effort 10').textContent).toContain('maximum')
+  })
+
+  it('séance dure seul un matin orange : overrideOfLight rempli', async () => {
+    const store = createMemoryStore({
+      profile: defaultProfile('2026-11-29'),
+      checks: [check({ energy: 2 })],
+    })
+    location.hash = '#/noter?code=C2_4x4'
+    render(<App store={store} today={TUE} />)
+    await screen.findByText('Noter une séance')
+    fireEvent.click(screen.getByLabelText('Effort 8'))
+    fireEvent.click(screen.getByText('Enregistrer la séance'))
+    await waitFor(async () => expect(await store.listLogs()).toHaveLength(1))
+    expect((await store.listLogs())[0].overrideOfLight).toBe('orange')
+  })
+
+  it('effort non choisi : message, rien enregistré', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    location.hash = '#/noter?origin=club'
+    render(<App store={store} today={TUE} />)
+    await screen.findByText('Noter une séance')
+    fireEvent.click(screen.getByText('Enregistrer la séance'))
+    expect(await screen.findByText(/Choisis ton effort/)).toBeTruthy()
+    expect(await store.listLogs()).toHaveLength(0)
+  })
+
+  it('saveLog qui échoue : erreur visible, pas de navigation', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    store.saveLog = async () => {
+      throw new Error('boom')
+    }
+    location.hash = '#/noter?origin=club'
+    render(<App store={store} today={TUE} />)
+    await screen.findByText('Noter une séance')
+    fireEvent.click(screen.getByLabelText('Effort 6'))
+    fireEvent.click(screen.getByText('Enregistrer la séance'))
+    expect(await screen.findByText(/Impossible d'enregistrer/)).toBeTruthy()
+    expect(location.hash).toBe('#/noter?origin=club')
+  })
+})
+
+describe('Today : séance du club', () => {
+  it('le bouton mène à #/noter?origin=club', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    render(<App store={store} today={MON} />)
+    const link = await screen.findByText('Noter la séance du club')
+    expect(link.getAttribute('href')).toBe('#/noter?origin=club')
+  })
+})
+
+describe('Week', () => {
+  it('affiche 7 jours, les rounds à la tête et la phrase de prudence', async () => {
+    const store = createMemoryStore({
+      profile: defaultProfile('2026-11-29'),
+      logs: [log({ sparring: { rounds: 3, intensity: 2, headContact: true } })],
+    })
+    location.hash = '#/semaine'
+    render(<App store={store} today={TUE} />)
+    await screen.findByText('Semaine')
+    await waitFor(() => expect(screen.getByTestId('head-week').textContent).toBe('3'))
+    expect(screen.getByTestId('head-4w').textContent).toBe('0')
+    expect(screen.getByText("Aucun seuil sûr n'est connu.")).toBeTruthy()
+    for (const d of ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche']) {
+      expect(screen.getByText(d)).toBeTruthy()
+    }
+    expect(screen.getByText(/Fait : Club · 90 min · effort 6\/10/)).toBeTruthy()
+    expect(screen.getByText(/pas encore assez de données/)).toBeTruthy()
+  })
+
+  it('compte les 4 semaines précédentes à part', async () => {
+    const store = createMemoryStore({
+      profile: defaultProfile('2026-11-29'),
+      logs: [log({ id: 'old', date: '2026-11-18', sparring: { rounds: 4, intensity: 3, headContact: true } })],
+    })
+    location.hash = '#/semaine'
+    render(<App store={store} today={TUE} />)
+    await waitFor(() => expect(screen.getByTestId('head-4w').textContent).toBe('4'))
+    expect(screen.getByTestId('head-week').textContent).toBe('0')
+  })
+
+  it('supprime une séance après confirmation', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29'), logs: [log()] })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    location.hash = '#/semaine'
+    render(<App store={store} today={TUE} />)
+    fireEvent.click(await screen.findByText('Supprimer'))
+    await waitFor(async () => expect(await store.listLogs()).toHaveLength(0))
+    await waitFor(() => expect(screen.queryByText('Supprimer')).toBeNull())
+  })
+
+  it('ne supprime rien si on refuse la confirmation', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29'), logs: [log()] })
+    vi.spyOn(window, 'confirm').mockReturnValue(false)
+    location.hash = '#/semaine'
+    render(<App store={store} today={TUE} />)
+    fireEvent.click(await screen.findByText('Supprimer'))
+    expect(await store.listLogs()).toHaveLength(1)
+  })
+
+  it('suppression qui échoue : erreur visible', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29'), logs: [log()] })
+    store.deleteLog = async () => {
+      throw new Error('boom')
+    }
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    location.hash = '#/semaine'
+    render(<App store={store} today={TUE} />)
+    fireEvent.click(await screen.findByText('Supprimer'))
+    const alert = await screen.findByRole('alert')
+    expect(within(alert).getByText(/Impossible d'enregistrer/)).toBeTruthy()
+  })
+})
