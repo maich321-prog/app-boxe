@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import type { ClubSlot, MedicalEvent, Profile, Weekday } from '../domain/types'
 import { setLastBackupDate } from '../storage/backup'
-import { useStore } from './storeContext'
+import { SAVE_ERROR, useStore } from './storeContext'
 
 const DAYS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche']
 
@@ -14,9 +14,32 @@ const EVENT_LABELS: Record<MedicalEvent['type'], string> = {
   blessure: 'Blessure',
 }
 
-const num = (v: string, fallback: number) => {
-  const n = parseFloat(v.replace(',', '.'))
-  return Number.isFinite(n) ? n : fallback
+type NumKey = 'startWeightKg' | 'targetWeightKg' | 'gainKgPerWeek' | 'rounds' | 'roundSec' | 'restSec'
+
+const NUM_LABELS: Record<NumKey, string> = {
+  startWeightKg: 'Poids de départ (kg)',
+  targetWeightKg: 'Poids visé (kg)',
+  gainKgPerWeek: 'Prise par semaine (kg)',
+  rounds: 'Rounds',
+  roundSec: "Durée d'un round (secondes)",
+  restSec: 'Repos entre rounds (secondes)',
+}
+
+function rawFrom(p: Profile): Record<NumKey, string> {
+  return {
+    startWeightKg: String(p.startWeightKg),
+    targetWeightKg: String(p.targetWeightKg),
+    gainKgPerWeek: String(p.gainKgPerWeek),
+    rounds: String(p.fightFormat.rounds),
+    roundSec: String(p.fightFormat.roundSec),
+    restSec: String(p.fightFormat.restSec),
+  }
+}
+
+/** Parses a typed number (comma or dot); null when empty or not a positive finite number. */
+function parsePositive(v: string): number | null {
+  const n = Number(v.trim().replace(',', '.'))
+  return v.trim() !== '' && Number.isFinite(n) && n > 0 ? n : null
 }
 
 export function Settings({
@@ -30,82 +53,123 @@ export function Settings({
 }) {
   const store = useStore()
   const [p, setP] = useState<Profile>(profile)
-  const [msg, setMsg] = useState('')
+  const [raw, setRaw] = useState(() => rawFrom(profile))
+  const [msg, setMsg] = useState<{ text: string; error: boolean } | null>(null)
   const [evType, setEvType] = useState<MedicalEvent['type']>('points')
   const [evDate, setEvDate] = useState(today)
 
+  const ok = (text: string) => setMsg({ text, error: false })
+  const fail = (text: string) => setMsg({ text, error: true })
   const set = (patch: Partial<Profile>) => setP({ ...p, ...patch })
   const setSlot = (i: number, patch: Partial<ClubSlot>) =>
     set({ clubSlots: p.clubSlots.map((s, j) => (j === i ? { ...s, ...patch } : s)) })
-  const setFormat = (patch: Partial<Profile['fightFormat']>) =>
-    set({ fightFormat: { ...p.fightFormat, ...patch } })
+
+  const numField = (k: NumKey, inputMode: 'decimal' | 'numeric') => (
+    <label class="field">
+      {NUM_LABELS[k]}
+      <input
+        type="text"
+        inputMode={inputMode}
+       
+        value={raw[k]}
+        onInput={(e) => setRaw({ ...raw, [k]: e.currentTarget.value })}
+      />
+    </label>
+  )
 
   async function save(e: Event) {
     e.preventDefault()
-    await store.saveProfile(p)
-    onSaved(p)
-    setMsg('Réglages enregistrés.')
+    const n = {} as Record<NumKey, number>
+    for (const k of Object.keys(raw) as NumKey[]) {
+      const v = parsePositive(raw[k])
+      if (v === null) {
+        fail(`« ${NUM_LABELS[k]} » doit être un nombre plus grand que 0.`)
+        return
+      }
+      n[k] = v
+    }
+    const next: Profile = {
+      ...p,
+      startWeightKg: n.startWeightKg,
+      targetWeightKg: n.targetWeightKg,
+      gainKgPerWeek: n.gainKgPerWeek,
+      fightFormat: { rounds: n.rounds, roundSec: n.roundSec, restSec: n.restSec },
+    }
+    try {
+      await store.saveProfile(next)
+    } catch {
+      fail(SAVE_ERROR)
+      return
+    }
+    setP(next)
+    onSaved(next)
+    ok('Réglages enregistrés.')
   }
 
   async function doExport() {
-    const json = await store.exportBackup()
-    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `app-boxe-sauvegarde-${today}.json`
-    a.click()
-    URL.revokeObjectURL(url)
-    setLastBackupDate(today)
-    setMsg('Sauvegarde téléchargée.')
+    try {
+      const json = await store.exportBackup()
+      const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `app-boxe-sauvegarde-${today}.json`
+      a.click()
+      URL.revokeObjectURL(url)
+      setLastBackupDate(today)
+      ok('Sauvegarde téléchargée.')
+    } catch {
+      fail("Impossible de créer la sauvegarde. Réessaie.")
+    }
   }
 
   async function doImport(e: Event) {
     const input = e.currentTarget as HTMLInputElement
     const file = input.files?.[0]
     if (!file) return
-    const res = await store.importBackup(await file.text())
-    input.value = ''
-    if (res.ok) {
+    try {
+      const res = await store.importBackup(await file.text())
+      input.value = ''
+      if (!res.ok) {
+        fail(res.error)
+        return
+      }
       const fresh = await store.getProfile()
       if (fresh) {
         setP(fresh)
+        setRaw(rawFrom(fresh))
         onSaved(fresh)
       }
-      setMsg('Sauvegarde importée. Tes données ont été restaurées.')
-    } else {
-      setMsg(res.error)
+      ok('Sauvegarde importée. Tes données ont été restaurées.')
+    } catch {
+      fail("Impossible de lire ce fichier. Tes données actuelles sont intactes.")
     }
   }
 
   async function addEvent(e: Event) {
     e.preventDefault()
     if (!evDate) return
-    await store.saveEvent({ id: `${evDate}-${evType}-${Date.now()}`, date: evDate, type: evType })
-    setMsg('Événement ajouté.')
+    try {
+      await store.saveEvent({ id: `${evDate}-${evType}-${Date.now()}`, date: evDate, type: evType })
+    } catch {
+      fail(SAVE_ERROR)
+      return
+    }
+    ok('Événement ajouté.')
   }
 
   return (
     <section>
       <h1>Réglages</h1>
       {msg && (
-        <p class="banner" role="status">
-          {msg}
+        <p class={msg.error ? 'banner error' : 'banner'} role={msg.error ? 'alert' : 'status'}>
+          {msg.text}
         </p>
       )}
       <form onSubmit={save}>
         <h2>Poids</h2>
-        <label class="field">
-          Poids de départ (kg)
-          <input type="text" inputMode="decimal" value={p.startWeightKg} onInput={(e) => set({ startWeightKg: num(e.currentTarget.value, p.startWeightKg) })} />
-        </label>
-        <label class="field">
-          Poids visé (kg)
-          <input type="text" inputMode="decimal" value={p.targetWeightKg} onInput={(e) => set({ targetWeightKg: num(e.currentTarget.value, p.targetWeightKg) })} />
-        </label>
-        <label class="field">
-          Prise par semaine (kg)
-          <input type="text" inputMode="decimal" value={p.gainKgPerWeek} onInput={(e) => set({ gainKgPerWeek: num(e.currentTarget.value, p.gainKgPerWeek) })} />
-        </label>
+        {numField('startWeightKg', 'decimal')}
+        {numField('targetWeightKg', 'decimal')}
+        {numField('gainKgPerWeek', 'decimal')}
 
         <h2>Club</h2>
         {p.clubSlots.map((s, i) => (
@@ -127,18 +191,9 @@ export function Settings({
         </label>
 
         <h2>Combat</h2>
-        <label class="field">
-          Rounds
-          <input type="number" min="1" value={p.fightFormat.rounds} onInput={(e) => setFormat({ rounds: num(e.currentTarget.value, p.fightFormat.rounds) })} />
-        </label>
-        <label class="field">
-          Durée d'un round (secondes)
-          <input type="number" min="30" value={p.fightFormat.roundSec} onInput={(e) => setFormat({ roundSec: num(e.currentTarget.value, p.fightFormat.roundSec) })} />
-        </label>
-        <label class="field">
-          Repos entre rounds (secondes)
-          <input type="number" min="10" value={p.fightFormat.restSec} onInput={(e) => setFormat({ restSec: num(e.currentTarget.value, p.fightFormat.restSec) })} />
-        </label>
+        {numField('rounds', 'numeric')}
+        {numField('roundSec', 'numeric')}
+        {numField('restSec', 'numeric')}
 
         <label class="toggle">
           <input type="checkbox" checked={p.shoulderRestriction} onChange={(e) => set({ shoulderRestriction: e.currentTarget.checked })} />

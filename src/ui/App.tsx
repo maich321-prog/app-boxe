@@ -6,7 +6,7 @@ import type { Store } from '../storage/store'
 import { MorningForm } from './MorningForm'
 import { Settings } from './Settings'
 import { Today } from './Today'
-import { StoreContext } from './storeContext'
+import { LOAD_ERROR, StoreContext } from './storeContext'
 
 export function navigate(path: string) {
   location.hash = path
@@ -45,12 +45,27 @@ function TabBar({ route }: { route: string }) {
 export function App({ store, today }: { store: Store; today?: string }) {
   const [route, setRoute] = useState(currentRoute())
   const [profile, setProfile] = useState<Profile | null>(null)
-  const day = today ?? toLocalISO(new Date())
+  const [error, setError] = useState('')
+  const [clock, setClock] = useState(() => toLocalISO(new Date()))
+  const day = today ?? clock
 
   useEffect(() => {
     const onHash = () => setRoute(currentRoute())
     addEventListener('hashchange', onHash)
     return () => removeEventListener('hashchange', onHash)
+  }, [])
+
+  useEffect(() => {
+    const refresh = () => setClock(toLocalISO(new Date()))
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    addEventListener('focus', refresh)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      removeEventListener('focus', refresh)
+    }
   }, [])
 
   useEffect(() => {
@@ -62,14 +77,17 @@ export function App({ store, today }: { store: Store; today?: string }) {
         await store.saveProfile(p)
       }
       if (!cancelled) setProfile(p)
-    })()
+    })().catch(() => {
+      if (!cancelled) setError(LOAD_ERROR)
+    })
     return () => {
       cancelled = true
     }
   }, [store, day])
 
   let screen
-  if (!profile) screen = <p class="muted">Chargement…</p>
+  if (error) screen = <p class="banner error" role="alert">{error}</p>
+  else if (!profile) screen = <p class="muted">Chargement…</p>
   else if (route === '/bilan') screen = <MorningForm today={day} />
   else if (route === '/reglages') screen = <Settings profile={profile} onSaved={setProfile} today={day} />
   else if (route.startsWith('/seance/')) screen = <Placeholder title="Séance" />

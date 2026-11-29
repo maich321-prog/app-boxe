@@ -7,8 +7,8 @@ h2 { font-size: 1.15rem; margin: 20px 0 8px; }
 .card { background: #1d2128; border-radius: 12px; padding: 14px 16px; margin: 12px 0; }
 .card h2 { margin-top: 0; }
 .card p { margin: 6px 0; }
-.banner { background: #2a2f38; border-left: 4px solid #f39c12; padding: 12px; border-radius: 8px; margin: 12px 0; }
-.banner.lock { border-color: #e74c3c; }
+.banner { background: rgba(243, 156, 18, 0.12); border: 1px solid rgba(243, 156, 18, 0.45); padding: 12px; border-radius: 8px; margin: 12px 0; }
+.banner.lock, .banner.error { background: rgba(231, 76, 60, 0.12); border-color: rgba(231, 76, 60, 0.5); }
 .badge { display: inline-block; padding: 6px 16px; border-radius: 999px; color: #121418; font-weight: 700; text-transform: uppercase; }
 .reasons { padding-left: 20px; margin: 10px 0 0; }
 .weight { color: #9aa3ad; font-size: 0.95rem; }

@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../src/ui/App'
 import { createMemoryStore } from '../src/storage/store'
 import { defaultProfile } from '../src/storage/db'
@@ -81,5 +81,121 @@ describe('Settings', () => {
     fireEvent.click(screen.getByText("Ajouter l'événement"))
     await waitFor(async () => expect(await store.listEvents()).toHaveLength(1))
     expect((await store.listEvents())[0].type).toBe('ko')
+  })
+})
+
+describe('erreurs de stockage', () => {
+  it('saveCheck qui échoue : erreur visible, pas de navigation', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    store.saveCheck = async () => {
+      throw new Error('boom')
+    }
+    location.hash = '#/bilan'
+    render(<App store={store} today={TUE} />)
+    await screen.findByText('Bilan du matin')
+    fireEvent.click(screen.getByText('Enregistrer'))
+    expect(await screen.findByText(/Impossible d'enregistrer/)).toBeTruthy()
+    expect(location.hash).toBe('#/bilan')
+  })
+
+  it('lecture impossible : erreur visible au lieu de Chargement', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    store.listChecks = async () => {
+      throw new Error('boom')
+    }
+    render(<App store={store} today={TUE} />)
+    expect(await screen.findByText(/Impossible de lire tes données/)).toBeTruthy()
+  })
+
+  it("ajout d'événement qui échoue : pas de message de succès", async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    store.saveEvent = async () => {
+      throw new Error('boom')
+    }
+    location.hash = '#/reglages'
+    render(<App store={store} today={TUE} />)
+    await screen.findByText('Réglages')
+    fireEvent.click(screen.getByText("Ajouter l'événement"))
+    expect(await screen.findByText(/Impossible d'enregistrer/)).toBeTruthy()
+    expect(screen.queryByText('Événement ajouté.')).toBeNull()
+  })
+})
+
+describe('Settings : nombres décimaux', () => {
+  it('permet de taper 58.5 et 0.5', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    location.hash = '#/reglages'
+    render(<App store={store} today={TUE} />)
+    await screen.findByText('Réglages')
+    const start = screen.getByLabelText('Poids de départ (kg)') as HTMLInputElement
+    const gain = screen.getByLabelText('Prise par semaine (kg)') as HTMLInputElement
+    fireEvent.input(start, { target: { value: '' } })
+    expect(start.value).toBe('')
+    fireEvent.input(start, { target: { value: '58.' } })
+    expect(start.value).toBe('58.')
+    fireEvent.input(start, { target: { value: '58.5' } })
+    fireEvent.input(gain, { target: { value: '0.' } })
+    expect(gain.value).toBe('0.')
+    fireEvent.input(gain, { target: { value: '0.5' } })
+    fireEvent.click(screen.getByText('Enregistrer les réglages'))
+    await screen.findByText('Réglages enregistrés.')
+    const saved = await store.getProfile()
+    expect(saved?.startWeightKg).toBe(58.5)
+    expect(saved?.gainKgPerWeek).toBe(0.5)
+  })
+
+  it('refuse un nombre invalide', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    location.hash = '#/reglages'
+    render(<App store={store} today={TUE} />)
+    await screen.findByText('Réglages')
+    fireEvent.input(screen.getByLabelText('Poids visé (kg)'), { target: { value: 'abc' } })
+    fireEvent.click(screen.getByText('Enregistrer les réglages'))
+    expect(await screen.findByText(/doit être un nombre/)).toBeTruthy()
+    expect((await store.getProfile())?.targetWeightKg).toBe(60)
+  })
+})
+
+describe('MorningForm : douleurs', () => {
+  it('conserve toutes les douleurs au rechargement et à la sauvegarde', async () => {
+    const pains = [
+      { zone: 'epaule' as const, score: 3 },
+      { zone: 'main' as const, score: 2 },
+    ]
+    const store = createMemoryStore({
+      profile: defaultProfile('2026-11-29'),
+      checks: [check({ pains })],
+    })
+    location.hash = '#/bilan'
+    render(<App store={store} today={TUE} />)
+    await waitFor(() => expect((screen.getByLabelText('Douleur') as HTMLSelectElement).value).toBe('epaule'))
+    fireEvent.click(screen.getByText('Enregistrer'))
+    await waitFor(() => expect(location.hash).toBe('#/'))
+    expect((await store.listChecks())[0].pains).toEqual(pains)
+  })
+})
+
+describe('Today : doublons et nouveau jour', () => {
+  it("n'affiche le blocage épaule qu'une fois", async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29'), checks: [check()] })
+    render(<App store={store} today={TUE} />)
+    await screen.findByText('vert')
+    expect(screen.getAllByText(/Restriction d'épaule/)).toHaveLength(1)
+  })
+
+  it("rafraîchit le jour quand l'app redevient visible", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date(2026, 11, 1, 10))
+      const p = { ...defaultProfile('2026-11-29'), startWeightKg: 50, targetWeightKg: 60, gainKgPerWeek: 7 }
+      const store = createMemoryStore({ profile: p })
+      render(<App store={store} />)
+      expect(await screen.findByText(/Poids prévu : 52\.0 kg/)).toBeTruthy()
+      vi.setSystemTime(new Date(2026, 11, 2, 10))
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(await screen.findByText(/Poids prévu : 53\.0 kg/)).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

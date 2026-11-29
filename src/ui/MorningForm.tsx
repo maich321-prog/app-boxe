@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
-import type { MorningCheck } from '../domain/types'
+import type { MorningCheck, PainEntry } from '../domain/types'
 import { navigate } from './App'
-import { useStore } from './storeContext'
+import { LOAD_ERROR, SAVE_ERROR, useStore } from './storeContext'
 
 type Score = 1 | 2 | 3 | 4 | 5
 const SCORES: Score[] = [1, 2, 3, 4, 5]
@@ -50,6 +50,8 @@ export function MorningForm({ today }: { today: string }) {
   const [busyDay, setBusyDay] = useState(false)
   const [painZone, setPainZone] = useState<'' | 'main' | 'epaule' | 'autre'>('')
   const [painScore, setPainScore] = useState(0)
+  const [otherPains, setOtherPains] = useState<PainEntry[]>([])
+  const [error, setError] = useState('')
 
   useEffect(() => {
     store.listChecks().then((all) => {
@@ -67,7 +69,8 @@ export function MorningForm({ today }: { today: string }) {
         setPainZone(c.pains[0].zone)
         setPainScore(c.pains[0].score)
       }
-    })
+      setOtherPains(c.pains.slice(1))
+    }).catch(() => setError(LOAD_ERROR))
   }, [store, today])
 
   async function save(e: Event) {
@@ -82,16 +85,26 @@ export function MorningForm({ today }: { today: string }) {
       sick,
       headSymptoms,
       busyDay,
-      pains: painZone ? [{ zone: painZone, score: painScore }] : [],
+      pains: [...(painZone ? [{ zone: painZone, score: painScore }] : []), ...otherPains],
     }
     if (Number.isFinite(w)) c.weightKg = w
-    await store.saveCheck(c)
+    try {
+      await store.saveCheck(c)
+    } catch {
+      setError(SAVE_ERROR)
+      return
+    }
     navigate('#/')
   }
 
   return (
     <form onSubmit={save}>
       <h1>Bilan du matin</h1>
+      {error && (
+        <p class="banner error" role="alert">
+          {error}
+        </p>
+      )}
       <label class="field">
         Sommeil (heures)
         <input

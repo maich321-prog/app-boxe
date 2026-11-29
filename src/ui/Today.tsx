@@ -4,7 +4,7 @@ import { planDay, type DayPlan } from '../domain/planner'
 import type { Light, MorningCheck, Profile } from '../domain/types'
 import { weightStatus } from '../domain/weight'
 import { lastBackupDate } from '../storage/backup'
-import { useStore } from './storeContext'
+import { LOAD_ERROR, useStore } from './storeContext'
 
 const LIGHT_COLOR: Record<Light, string> = {
   vert: '#2ecc71',
@@ -27,6 +27,7 @@ function backupDue(today: string): boolean {
 export function Today({ profile, today }: { profile: Profile; today: string }) {
   const store = useStore()
   const [data, setData] = useState<Loaded | null>(null)
+  const [error, setError] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -40,12 +41,15 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
       const plan = planDay({ today, profile, check, checks, logs, events })
       const weight = weightStatus(profile, checks, today)
       if (!cancelled) setData({ plan, check, weight })
-    })()
+    })().catch(() => {
+      if (!cancelled) setError(true)
+    })
     return () => {
       cancelled = true
     }
   }, [store, profile, today])
 
+  if (error) return <p class="banner error" role="alert">{LOAD_ERROR}</p>
   if (!data) return <p class="muted">Chargement…</p>
   const { plan, check, weight } = data
 
@@ -65,9 +69,11 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
           {plan.light}
         </span>
         <ul class="reasons">
-          {plan.reasons.map((r) => (
-            <li key={r}>{r}</li>
-          ))}
+          {plan.reasons
+            .filter((r) => !plan.locks.some((l) => l.reason === r))
+            .map((r) => (
+              <li key={r}>{r}</li>
+            ))}
         </ul>
       </div>
       {plan.locks.map((l) => (
