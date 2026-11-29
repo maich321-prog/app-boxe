@@ -45,8 +45,12 @@ export function lastDoneByQuality(today: ISODate, logs: SessionLog[]): Partial<R
   return last
 }
 
-/** C11 : une qualité sans log depuis plus de 10 jours passe devant. */
+/** Qualités d'entraînement suivies par la rotation C11 (pas récup, mobilité ni mental). */
+const ROTATION_QUALITIES: Quality[] = ['technique', 'cardio_dur', 'cardio_facile', 'force']
+
+/** C11 : une qualité d'entraînement sans log depuis plus de 10 jours passe devant. */
 export function isStale(q: Quality, today: ISODate, last: Partial<Record<Quality, ISODate>>): boolean {
+  if (!ROTATION_QUALITIES.includes(q)) return false
   const d = last[q]
   return !d || daysBetween(d, today) > 10
 }

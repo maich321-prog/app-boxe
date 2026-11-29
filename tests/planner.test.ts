@@ -203,7 +203,7 @@ describe('planDay', () => {
     expect(plan('2026-12-05', { check: c }).options[0].templateCode).toBe('C2_4x4')
   })
 
-  it('jamais plus de 2 options, jamais de doublon', () => {
+  it('jours hors repos : exactement 2 options, jamais de doublon', () => {
     const variants = [
       {},
       { check: null },
@@ -214,9 +214,66 @@ describe('planDay', () => {
       for (let i = 0; i < 14; i++) {
         const day = addDays(MON, i)
         const p = plan(day, { ...v, check: 'check' in v ? null : check(day, { busyDay: i % 3 === 0 }) })
-        expect(p.options.length).toBeLessThanOrEqual(2)
+        expect(p.options).toHaveLength(day === SUN || day === '2026-12-13' ? 0 : 2)
         expect(new Set(codes(p)).size).toBe(p.options.length)
       }
+    }
+  })
+
+  it('rotation C11 : récup, mobilité et mental ne passent jamais devant (option B = vraie alternative)', () => {
+    const logs = [
+      log('2026-11-26', { templateCode: 'F1_fondations', rpe: 6, durationMin: 45 }),
+      log('2026-11-27', { templateCode: 'C1_footing', rpe: 3, durationMin: 40 }),
+      log('2026-11-29', { templateCode: 'T1_garde', rpe: 4, durationMin: 42 }),
+      log(MON, { origin: 'club', rpe: 5, durationMin: 90 }),
+    ]
+    const p = plan(TUE, { logs })
+    expect(codes(p)).toEqual(['C4_sprints_sac', 'T1_garde'])
+    expect(p.options[1].why).not.toContain('10 jours')
+  })
+
+  it('6 jours d\'entraînement de suite → R1 et P1 seulement', () => {
+    const logs = [0, 1, 2, 3, 4, 5].map((i) => log(addDays(MON, -i), { rpe: 4, durationMin: 30 }))
+    const p = plan(TUE, { logs })
+    expect(codes(p)).toEqual(['R1_recup', 'P1_mobilite_epaule'])
+  })
+
+  it('verrou repos (symptômes à la tête, sans bilan passé en check) → R1 et P1', () => {
+    const c = check(TUE, { headSymptoms: true })
+    const p = planDay({ today: TUE, profile, checks: [c], logs: [], events: [] })
+    expect(p.light).toBe('inconnu')
+    expect(p.locks.some((l) => l.kind === 'repos')).toBe(true)
+    expect(codes(p)).toEqual(['R1_recup', 'P1_mobilite_epaule'])
+  })
+
+  it('dimanche + rouge → R1 et P1', () => {
+    const p = plan(SUN, { check: check(SUN, { sick: true }) })
+    expect(codes(p)).toEqual(['R1_recup', 'P1_mobilite_epaule'])
+  })
+
+  it('orange avec un modèle non court → volumeFactor 0,7', () => {
+    const logs = [0, 1, 2, 3, 4, 5].map((i) => log(addDays(MON, -i), { rpe: 4, durationMin: 30 }))
+    const p = plan(TUE, { logs, check: check(TUE, { busyDay: true }) })
+    expect(p.light).toBe('orange')
+    expect(p.options[0].templateCode).toBe('R1_recup')
+    expect(p.options[0].volumeFactor).toBe(0.7)
+    expect(plan(TUE, { check: check(TUE, { busyDay: true }) }).options[0].volumeFactor).toBe(1)
+  })
+
+  it('templateAllowed : un exercice au-dessus de la tête est refusé sous pas_au_dessus_tete', () => {
+    const tpl = { ...TEMPLATES.F1_fondations, code: 'X', steps: [{ exerciseId: 'developpe_militaire', rounds: 3, workSec: 60, restSec: 90 }] }
+    expect(EXERCISES.developpe_militaire.overhead).toBe(true)
+    expect(templateAllowed(tpl, [], profile)).toBe(true)
+    expect(templateAllowed(tpl, [{ kind: 'pas_au_dessus_tete', until: null, reason: '' }], profile)).toBe(false)
+  })
+
+  it('R1 et P1 passent tous les verrous', () => {
+    const kinds: Lock['kind'][] = ['aucune_opposition', 'aucune_boxe', 'pas_de_frappe_lourde', 'pas_au_dessus_tete', 'repos']
+    const all = kinds.map((kind): Lock => ({ kind, until: null, reason: '' }))
+    const noPartner = { ...profile, partnerAvailable: false }
+    for (const code of ['R1_recup', 'P1_mobilite_epaule']) {
+      for (const l of all) expect(templateAllowed(TEMPLATES[code], [l], noPartner)).toBe(true)
+      expect(templateAllowed(TEMPLATES[code], all, noPartner)).toBe(true)
     }
   })
 })

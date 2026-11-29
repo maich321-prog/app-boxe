@@ -67,6 +67,7 @@ const WHY_ORANGE = 'Feu orange : version courte et plus légère.'
 const WHY_FALLBACK = "La séance prévue n'est pas permise aujourd'hui : voici la meilleure option permise."
 const WHY_STALE = "Tu n'as pas travaillé ça depuis plus de 10 jours."
 const REST_REASON = "Repos complet aujourd'hui."
+const NO_OPTION_REASON = "Aucune séance n'est permise aujourd'hui avec tes verrous : repos."
 const CLUB_NOTE = 'Mercredi ça a appuyé : demande au coach du sparring à thème ou technique ce soir.'
 
 export function planDay(input: PlanInput): DayPlan {
@@ -123,7 +124,7 @@ export function planDay(input: PlanInput): DayPlan {
     )
     const lastOf = (c: string) => last[TEMPLATES[c].quality] ?? ''
     const pickA = [...club].sort((x, y) => lastOf(x).localeCompare(lastOf(y)))[0]
-    if (!pickA) return finish([])
+    if (!pickA) return finish([], [NO_OPTION_REASON])
     const end = minusHours(slot.start, 3)
     const clubWhy = (c: string) =>
       `${QUALITY_LABEL[TEMPLATES[c].quality]} avant le club : finis avant ${end}, 3 h avant le début.`
@@ -146,7 +147,7 @@ export function planDay(input: PlanInput): DayPlan {
       classRank(TEMPLATES[y].dayClass) - classRank(TEMPLATES[x].dayClass) ||
       Number(stale(y)) - Number(stale(x)),
     )[0]
-    if (!best) return finish([])
+    if (!best) return finish([], [NO_OPTION_REASON])
     a = option(best, main ? (orange ? WHY_ORANGE : WHY_FALLBACK) : QUALITY_WHY[TEMPLATES[best].quality])
   }
 
