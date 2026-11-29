@@ -84,6 +84,7 @@ select.inline { -webkit-appearance: none; appearance: none; width: auto; max-wid
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .chip { min-height: 40px; padding: 8px 15px; border: 1px solid var(--rule); border-radius: 999px; background: none; color: var(--ink); font-size: 15px; cursor: pointer; }
 .chip[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.pain-note { display: block; width: 100%; min-height: 44px; margin-top: 8px; padding: 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; background: none; color: var(--ink); font: inherit; font-size: 16px; }
 .chip.pain[aria-pressed='true'] { background: none; border-color: var(--red); color: var(--red-text); }
 
 /* Choix segmenté */

@@ -28,6 +28,8 @@ export interface Profile {
 export interface PainEntry {
   zone: 'main' | 'epaule' | 'autre'
   score: number
+  /** Pour la zone « autre » : ce qui fait mal (genou, dos…). */
+  note?: string
 }
 
 export interface MorningCheck {

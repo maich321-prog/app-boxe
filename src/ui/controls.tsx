@@ -125,6 +125,25 @@ export const PAIN_ZONES: { zone: PainEntry['zone']; text: string }[] = [
   { zone: 'autre', text: 'Douleur autre' },
 ]
 
+export const PAIN_NOTE_MAX = 40
+export const PAIN_NOTE_ERROR = 'Précise où tu as mal (douleur autre), 40 caractères maximum.'
+
+/** Message d'erreur si « autre » est choisie sans note, sinon null. */
+export function painNoteError(pains: PainEntry[]): string | null {
+  const p = pains.find((x) => x.zone === 'autre')
+  if (!p) return null
+  const n = (p.note ?? '').trim()
+  return n.length === 0 || n.length > PAIN_NOTE_MAX ? PAIN_NOTE_ERROR : null
+}
+
+/** Notes nettoyées (trim) ; la note ne sert qu'à la zone « autre ». */
+export function cleanPains(pains: PainEntry[]): PainEntry[] {
+  return pains.map((p) => {
+    const { note, ...rest } = p
+    return p.zone === 'autre' ? { ...rest, note: (note ?? '').trim() } : rest
+  })
+}
+
 /** Pastilles de douleur ; une douleur choisie demande sa note de 0 à 10. */
 export function PainChips({ pains, onChange }: { pains: PainEntry[]; onChange: (p: PainEntry[]) => void }) {
   const toggle = (zone: PainEntry['zone']) =>
@@ -149,6 +168,20 @@ export function PainScores({ pains, onChange }: { pains: PainEntry[]; onChange: 
           <div class="group" key={p.zone} style="margin-top:18px">
             <span class="caps">{text} : de 0 à 10</span>
             <Scale compact name={text} value={p.score} onChange={(score) => onChange(pains.map((x) => (x.zone === p.zone ? { ...x, score } : x)))} />
+            {p.zone === 'autre' && (
+              <input
+                class="pain-note"
+                type="text"
+                maxLength={PAIN_NOTE_MAX}
+                placeholder="Où ? (ex. genou, dos, cheville)"
+                aria-label="Où as-tu mal ?"
+                value={p.note ?? ''}
+                onInput={(e) => {
+                  const note = e.currentTarget.value
+                  onChange(pains.map((x) => (x.zone === p.zone ? { ...x, note } : x)))
+                }}
+              />
+            )}
           </div>
         )
       })}

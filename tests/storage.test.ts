@@ -155,6 +155,12 @@ describe.each(Object.keys(factories))('Store contract (%s)', (kind) => {
     expect((await store.listTests())[0].kind).toBe(k)
   })
 
+  it('accepts pains with a string note, and without (old backups)', async () => {
+    const withNote = { ...log, pains: [{ zone: 'autre', score: 4, note: 'genou' }, { zone: 'main', score: 1 }] }
+    expect(await store.importBackup(B({ logs: [withNote] }))).toEqual({ ok: true })
+    expect(await store.listLogs()).toEqual([withNote])
+  })
+
   it.each([
     ['wrong app', '{"foo":1}'],
     ['invalid JSON', 'pas du json {'],
@@ -172,6 +178,7 @@ describe.each(Object.keys(factories))('Store contract (%s)', (kind) => {
     ['muscle out of range', B({ checks: [{ ...check, muscle: 9 }] })],
     ['weight string', B({ checks: [{ ...check, weightKg: 'x' }] })],
     ['pains not array', B({ logs: [{ ...log, pains: 'non' }] })],
+    ['pain note not string', B({ logs: [{ ...log, pains: [{ zone: 'autre', score: 1, note: 5 }] }] })],
     ['pain bad zone', B({ logs: [{ ...log, pains: [{ zone: 'dos', score: 1 }] }] })],
     ['sparring bad shape', B({ logs: [{ ...log, sparring: { rounds: 'a' } }] })],
     ['event bad type', B({ events: [{ ...event, type: 'chute' }] })],

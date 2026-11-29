@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { MorningCheck, PainEntry } from '../domain/types'
 import { navigate } from './App'
-import { CancelLink, Dots, PainChips, PainScores, Stepper, Top } from './controls'
+import { CancelLink, Dots, PainChips, PainScores, cleanPains, painNoteError, Stepper, Top } from './controls'
 import { longDate } from './format'
 import { LOAD_ERROR, SAVE_ERROR, useStore } from './storeContext'
 
@@ -65,6 +65,8 @@ export function MorningForm({ today }: { today: string }) {
   async function save(e: Event) {
     e.preventDefault()
     if (!loaded) return
+    const noteErr = painNoteError(pains)
+    if (noteErr) return setError(noteErr)
     const w = parseFloat(weight.replace(',', '.'))
     const c: MorningCheck = {
       date: today,
@@ -75,7 +77,7 @@ export function MorningForm({ today }: { today: string }) {
       sick,
       headSymptoms,
       busyDay,
-      pains,
+      pains: cleanPains(pains),
     }
     if (Number.isFinite(w)) c.weightKg = w
     try {

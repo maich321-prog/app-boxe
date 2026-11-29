@@ -41,7 +41,7 @@ const arr = (f: (v: unknown) => boolean) => (v: unknown) => Array.isArray(v) && 
 const shaped = (shape: Record<string, (v: unknown) => boolean>) => (v: unknown) =>
   isObj(v) && Object.entries(shape).every(([k, f]) => f(v[k]))
 
-const pain = shaped({ zone: oneOf('main', 'epaule', 'autre'), score: num })
+const pain = shaped({ zone: oneOf('main', 'epaule', 'autre'), score: num, note: opt((v) => typeof v === 'string') })
 const sparring = shaped({
   rounds: num,
   intensity: range(1, 4),

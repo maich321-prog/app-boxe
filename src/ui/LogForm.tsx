@@ -4,7 +4,7 @@ import { morningLight } from '../domain/morning'
 import type { Light, PainEntry, Profile, SessionLog, Sparring } from '../domain/types'
 import { TEMPLATES } from '../library/templates'
 import { navigate } from './App'
-import { CancelLink, PainChips, PainScores, Scale, Seg, Stepper, SwitchRow, Top } from './controls'
+import { CancelLink, PainChips, PainScores, cleanPains, painNoteError, Scale, Seg, Stepper, SwitchRow, Top } from './controls'
 import { SAVE_ERROR, useStore } from './storeContext'
 
 export const RPE_ANCHORS: Record<number, string> = {
@@ -107,10 +107,12 @@ export function LogForm({ profile, today, code, plannedRpe, origin }: LogFormPro
     const durationMin = parseInt(duration, 10)
     if (!Number.isFinite(durationMin) || durationMin <= 0) return setError('La durée doit être un nombre de minutes.')
     if (rpe === null) return setError('Choisis ton effort (0 à 10).')
+    const noteErr = painNoteError(pains)
+    if (noteErr) return setError(noteErr)
     const roundsN = parseInt(rounds, 10)
     if (spar && (!Number.isFinite(roundsN) || roundsN <= 0)) return setError('Le nombre de rounds doit être un nombre.')
     if (spar && intensity === undefined) return setError("Choisis l'intensité du sparring.")
-    const log: SessionLog = { id: id.current, date, origin: org, durationMin, rpe, pains }
+    const log: SessionLog = { id: id.current, date, origin: org, durationMin, rpe, pains: cleanPains(pains) }
     if (code) log.templateCode = code
     if (plannedRpe !== undefined && Number.isFinite(plannedRpe)) log.plannedRpe = plannedRpe
     if (spar && intensity !== undefined) {

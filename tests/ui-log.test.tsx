@@ -312,3 +312,21 @@ describe('Week', () => {
     expect(within(alert).getByText(/Impossible d'enregistrer/)).toBeTruthy()
   })
 })
+
+describe('LogForm : douleur autre', () => {
+  it('bloque sans note puis enregistre la note', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    location.hash = '#/noter?origin=club'
+    render(<App store={store} today={MON} />)
+    await screen.findByText('Noter la séance')
+    fireEvent.click(screen.getByLabelText('Effort 6'))
+    fireEvent.click(screen.getByText('Douleur autre'))
+    fireEvent.click(screen.getByText('Enregistrer'))
+    expect(await screen.findByText(/Précise où tu as mal/)).toBeTruthy()
+    expect(await store.listLogs()).toHaveLength(0)
+    fireEvent.input(screen.getByLabelText('Où as-tu mal ?'), { target: { value: ' dos ' } })
+    fireEvent.click(screen.getByText('Enregistrer'))
+    await waitFor(() => expect(location.hash).toBe('#/'))
+    expect((await store.listLogs())[0].pains).toEqual([{ zone: 'autre', score: 0, note: 'dos' }])
+  })
+})

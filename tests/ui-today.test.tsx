@@ -293,3 +293,23 @@ describe('Today : doublons et nouveau jour', () => {
     }
   })
 })
+
+describe('Douleur autre : note', () => {
+  it('bilan : bloque sans note, enregistre la note nettoyée', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    location.hash = '#/bilan'
+    render(<App store={store} today={TUE} />)
+    await waitFor(() => expect((screen.getByText('Enregistrer') as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByText('Douleur autre'))
+    fireEvent.click(screen.getByText('Enregistrer'))
+    expect(await screen.findByText(/Précise où tu as mal/)).toBeTruthy()
+    expect(await store.listChecks()).toHaveLength(0)
+    fireEvent.input(screen.getByLabelText('Où as-tu mal ?'), { target: { value: '   ' } })
+    fireEvent.click(screen.getByText('Enregistrer'))
+    expect(await store.listChecks()).toHaveLength(0)
+    fireEvent.input(screen.getByLabelText('Où as-tu mal ?'), { target: { value: '  genou  ' } })
+    fireEvent.click(screen.getByText('Enregistrer'))
+    await waitFor(() => expect(location.hash).toBe('#/'))
+    expect((await store.listChecks())[0].pains).toEqual([{ zone: 'autre', score: 0, note: 'genou' }])
+  })
+})
