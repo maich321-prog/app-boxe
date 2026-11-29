@@ -1,4 +1,5 @@
 import { addDays, weekdayOf } from './dates'
+import { trainingLogs } from './mobility'
 import type { DayClass, ISODate, SessionLog } from './types'
 
 const ORDER: DayClass[] = ['repos', 'facile', 'moyen', 'dur', 'sommet']
@@ -17,7 +18,7 @@ export function sessionClass(log: SessionLog): DayClass {
 
 export function dayClass(date: ISODate, logs: SessionLog[]): DayClass {
   let best: DayClass = 'repos'
-  for (const l of logs) {
+  for (const l of trainingLogs(logs)) {
     if (l.date !== date) continue
     const c = sessionClass(l)
     if (ORDER.indexOf(c) > ORDER.indexOf(best)) best = c
@@ -27,7 +28,7 @@ export function dayClass(date: ISODate, logs: SessionLog[]): DayClass {
 
 export function weekLoad(weekStart: ISODate, logs: SessionLog[]): number {
   const end = addDays(weekStart, 6)
-  return logs
+  return trainingLogs(logs)
     .filter((l) => l.date >= weekStart && l.date <= end)
     .reduce((sum, l) => sum + sessionLoad(l), 0)
 }

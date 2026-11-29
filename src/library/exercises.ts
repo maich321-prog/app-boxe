@@ -756,4 +756,190 @@ const list: Exercise[] = [
   },
 ]
 
-export const EXERCISES: Record<string, Exercise> = Object.fromEntries(list.map((e) => [e.id, e]))
+// ── Mobilité du matin (Programme-mobilite) : tous les gestes restent sous la hauteur des épaules ──
+const MOB_CUE = 'Ça tire doucement, jamais de douleur'
+const mob = (id: string, name: string, howTo: string[], mistakes: string[], equipment: Equipment[] = ['aucun']): Exercise => ({
+  id,
+  name,
+  howTo,
+  mistakes,
+  intensity: { rpe: 2, cue: MOB_CUE },
+  equipment,
+  tags: ['mobilite'],
+})
+
+const MOBILITY: Exercise[] = [
+  mob('chat_vache', 'Chat-vache', [
+    'À quatre pattes, mains sous les épaules, genoux sous les hanches.',
+    'Expire en arrondissant le dos, menton vers la poitrine.',
+    'Inspire en creusant doucement le dos, regard devant toi.',
+    'Bouge lentement, une vertèbre après l’autre.',
+  ], ['Aller trop vite.', 'Forcer le creux du dos.']),
+  mob('fente_basse', 'Fente basse (fléchisseurs de hanche)', [
+    'Un genou au sol sur un coussin, l’autre pied devant, mains sur les hanches.',
+    'Serre la fesse du côté du genou au sol et avance doucement le bassin.',
+    'Garde le buste droit et respire lentement. Change de côté.',
+  ], ['Cambrer le bas du dos.', 'Pousser jusqu’à la douleur du genou.']),
+  mob('hanches_90_90', 'Hanches en 90/90', [
+    'Assis au sol, une jambe pliée devant à 90°, l’autre pliée sur le côté à 90°.',
+    'Garde le dos droit et penche le buste vers le pied avant.',
+    'Les mains restent au sol ou sur la jambe. Respire lentement. Change de côté.',
+  ], ['S’arrondir le dos.', 'Se forcer si le genou tire.']),
+  mob('pont_fessier', 'Pont fessier lent', [
+    'Allongé sur le dos, genoux pliés, pieds à plat, bras le long du corps.',
+    'Pousse dans les talons et monte le bassin en 3 s.',
+    'Serre les fesses en haut, puis redescends en 3 s.',
+  ], ['Creuser le bas du dos.', 'Monter trop vite.']),
+  mob('figure_4', 'Figure 4 allongé (fessier)', [
+    'Allongé sur le dos, genoux pliés. Pose une cheville sur l’autre genou.',
+    'Prends le dessous de la cuisse du bas et rapproche-la doucement de toi.',
+    'Les épaules restent au sol. Respire lentement. Change de côté.',
+  ], ['Tirer d’un coup.', 'Soulever la tête et les épaules.']),
+  mob('posture_enfant', 'Posture de l’enfant', [
+    'À genoux, assieds-toi sur les talons, genoux écartés.',
+    'Penche le buste vers l’avant, front vers le sol, bras le long du corps.',
+    'Relâche le dos et expire lentement.',
+  ], ['Se forcer si les genoux tirent.', 'Bloquer sa respiration.']),
+  mob('extension_haut_dos_coussin', 'Extension du haut du dos sur un coussin roulé', [
+    'Allongé sur le dos, coussin roulé sous le haut du dos, genoux pliés.',
+    'Mains derrière la nuque, coudes devant toi, sous la hauteur des épaules.',
+    'Laisse le haut du dos s’ouvrir doucement sur le coussin. Respire lentement.',
+  ], ['Creuser le bas du dos.', 'Tirer sur la nuque.']),
+  mob('cercles_epaules', 'Cercles d’épaules', [
+    'Debout, bras relâchés le long du corps.',
+    'Monte les épaules vers les oreilles, roule-les en arrière puis relâche.',
+    'Fais des grands cercles lents. Les bras ne bougent pas.',
+  ], ['Raidir les bras.', 'Faire des cercles trop petits et rapides.']),
+  mob('pompes_scapulaires_mur', 'Pompes scapulaires au mur', [
+    'Face au mur, mains à plat à hauteur de poitrine, bras tendus.',
+    'Sans plier les coudes, rapproche les omoplates, puis écarte-les.',
+    'Seules les omoplates bougent. Mouvement lent.',
+  ], ['Plier les coudes.', 'Monter les mains plus haut que les épaules.']),
+  mob('etirement_pectoraux_mur', 'Étirement des pectoraux au mur (bras en bas)', [
+    'À côté d’un mur, avant-bras contre le mur, coude à hauteur de la taille.',
+    'Tourne doucement le buste à l’opposé du mur jusqu’à sentir un étirement devant l’épaule.',
+    'Le bras reste bas. Respire lentement. Change de côté.',
+  ], ['Monter le coude au niveau de l’épaule.', 'Forcer jusqu’à la douleur.']),
+  mob('rentrer_menton', 'Rentrer le menton (double menton)', [
+    'Assis ou debout, regard droit devant, dos droit.',
+    'Recule doucement la tête en rentrant le menton, comme pour faire un double menton.',
+    'Tiens 3 s, relâche, recommence.',
+  ], ['Baisser la tête.', 'Forcer le mouvement.']),
+  mob('cercles_chevilles', 'Cercles de chevilles', [
+    'Debout en appui sur une main, ou assis, lève un pied du sol.',
+    'Dessine des grands cercles avec le bout du pied, dans un sens puis dans l’autre.',
+    'Change de côté.',
+  ], ['Bouger la jambe entière.', 'Faire de petits cercles.']),
+  mob('genou_au_mur', 'Genou au mur (cheville)', [
+    'Face au mur, un pied à 10 cm du mur, l’autre en arrière.',
+    'Avance le genou vers le mur sans décoller le talon.',
+    'Reviens, recommence doucement. Change de côté.',
+  ], ['Décoller le talon.', 'Laisser le genou partir vers l’intérieur.']),
+  mob('etirement_mollet_mur', 'Étirement du mollet au mur', [
+    'Face au mur, mains à hauteur de poitrine, une jambe tendue derrière.',
+    'Talon arrière au sol, avance le bassin vers le mur.',
+    'Tiens en respirant. Change de côté.',
+  ], ['Décoller le talon arrière.', 'Plier la jambe arrière.']),
+  mob('ischios_marche', 'Ischios debout, jambe tendue sur une marche', [
+    'Pose le talon d’une jambe tendue sur une marche, orteils vers le haut.',
+    'Penche le buste vers l’avant, dos droit, mains sur la cuisse.',
+    'Tiens en respirant. Change de côté.',
+  ], ['Arrondir le dos.', 'Verrouiller le genou en force.']),
+  mob('squat_profond_tenu', 'Squat profond tenu', [
+    'Pieds un peu plus larges que le bassin, pointes légèrement ouvertes.',
+    'Tiens-toi à un meuble stable devant toi, à hauteur de poitrine, et descends le plus bas possible.',
+    'Talons au sol, dos droit, respire lentement.',
+  ], ['Décoller les talons.', 'Laisser les genoux rentrer vers l’intérieur.']),
+  mob('montees_pointes', 'Montées sur pointes lentes', [
+    'Debout, pieds largeur de bassin, une main sur un mur ou un meuble.',
+    'Monte lentement sur la pointe des pieds en 2 s.',
+    'Redescends en 2 s, sans poser brutalement les talons.',
+  ], ['Aller trop vite.', 'Rouler les chevilles vers l’extérieur.']),
+  mob('sautillements_legers', 'Petits sautillements légers sur place', [
+    'Debout, genoux souples, bras relâchés le long du corps.',
+    'Fais de tout petits sauts sur l’avant des pieds, comme pour réveiller les jambes.',
+    'Reste léger et silencieux.',
+  ], ['Sauter trop haut.', 'Retomber les jambes raides.']),
+  mob('rotations_cou', 'Rotations du cou très lentes', [
+    'Debout ou assis, dos droit, épaules relâchées.',
+    'Fais passer l’oreille vers l’épaule, puis le menton vers la poitrine, très lentement.',
+    'Fais un demi-cercle d’un côté à l’autre, sans aller en arrière.',
+  ], ['Renverser la tête en arrière.', 'Aller vite.']),
+  mob('etirement_lateral_cou', 'Étirement latéral du cou', [
+    'Assis, dos droit, épaules basses.',
+    'Penche l’oreille vers l’épaule du même côté, sans lever l’épaule.',
+    'Respire lentement. Change de côté.',
+  ], ['Lever l’épaule vers l’oreille.', 'Tirer sur la tête avec la main.']),
+  mob('flexion_extension_poignets', 'Flexion et extension des poignets', [
+    'Bras devant toi sous la hauteur des épaules, ou coudes posés sur une table.',
+    'Plie les poignets vers le bas, puis vers le haut, lentement.',
+    'Garde les doigts détendus.',
+  ], ['Aller trop vite.', 'Forcer avec l’autre main.']),
+  mob('etirement_avant_bras_mur', 'Étirement des avant-bras au mur', [
+    'Face au mur, paume à plat sur le mur à hauteur de taille, doigts vers le bas.',
+    'Tourne doucement le corps pour étirer l’avant-bras.',
+    'Respire lentement. Change de côté.',
+  ], ['Monter la main à hauteur d’épaule.', 'Forcer jusqu’à la douleur.']),
+  mob('ouvrir_fermer_mains', 'Ouvrir-fermer les mains fort', [
+    'Bras devant toi, sous la hauteur des épaules.',
+    'Serre les poings fort, 1 s.',
+    'Ouvre grand les doigts, en les écartant. Recommence.',
+  ], ['Aller trop vite.', 'Serrer en bloquant la respiration.']),
+  mob('cercles_poignets', 'Cercles de poignets', [
+    'Bras devant toi sous la hauteur des épaules, poings fermés.',
+    'Dessine des grands cercles avec les poignets, dans un sens puis dans l’autre.',
+    'Les avant-bras restent immobiles.',
+  ], ['Bouger tout le bras.', 'Faire des cercles trop petits.']),
+  mob('rotations_garde', 'Rotations en garde, debout, lentes', [
+    'Debout en garde, poings à hauteur du menton.',
+    'Tourne lentement le buste d’un côté, puis de l’autre, en pivotant sur les pieds.',
+    'Les bras suivent le buste, sans lever les coudes.',
+  ], ['Tourner trop vite.', 'Bloquer la respiration.']),
+  mob('fente_rotation_buste', 'Fente avec rotation du buste', [
+    'Fais une fente avant, mains sur les hanches.',
+    'Tourne lentement le buste vers la jambe avant.',
+    'Reviens au centre. Garde le bassin stable. Change de côté.',
+  ], ['Pencher le buste en avant.', 'Laisser le genou rentrer vers l’intérieur.']),
+  mob('inclinaison_laterale', 'Inclinaison latérale debout', [
+    'Debout, pieds largeur de bassin, une main sur la hanche.',
+    'Penche le buste sur le côté, l’autre main glisse le long de la jambe.',
+    'Respire lentement. Change de côté.',
+  ], ['Pencher vers l’avant.', 'Monter le bras plus haut que l’épaule.']),
+  mob('scorpion_sol', 'Scorpion au sol', [
+    'Allongé sur le ventre, bras écartés sur les côtés à hauteur d’épaule.',
+    'Plie un genou et amène le pied vers la fesse opposée, en tournant le bassin.',
+    'Reviens lentement, change de côté. Les épaules restent au sol.',
+  ], ['Décoller les épaules du sol.', 'Aller trop vite.']),
+  mob('bird_dog', 'Bird-dog', [
+    'À quatre pattes, mains sous les épaules, dos plat.',
+    'Tends un bras devant toi, à hauteur d’épaule au plus, et la jambe opposée derrière.',
+    'Tiens 2 s, reviens, change de côté.',
+  ], ['Cambrer le bas du dos.', 'Monter le bras plus haut que l’épaule.']),
+  mob('papillon', 'Papillon assis', [
+    'Assis, plantes de pieds l’une contre l’autre, genoux écartés.',
+    'Tiens tes pieds avec tes mains, dos droit.',
+    'Penche doucement le buste vers l’avant et relâche les genoux.',
+  ], ['S’arrondir le dos.', 'Appuyer sur les genoux.']),
+  mob('grenouille', 'Grenouille (à quatre pattes)', [
+    'À quatre pattes, écarte les genoux le plus possible, pieds en arrière.',
+    'Pose les avant-bras au sol et recule doucement le bassin.',
+    'Respire lentement, sans forcer.',
+  ], ['Forcer l’écart des genoux.', 'Creuser le bas du dos.']),
+  mob('fente_laterale', 'Fente latérale lente (cosaque)', [
+    'Pieds très écartés, pointes légèrement ouvertes, mains devant la poitrine.',
+    'Plie une jambe en transférant le poids de ce côté, l’autre jambe reste tendue.',
+    'Talon au sol, dos droit. Reviens lentement et change de côté.',
+  ], ['Décoller le talon de la jambe pliée.', 'Arrondir le dos.']),
+  mob('transitions_90_90', 'Transitions 90/90', [
+    'Assis, genoux pliés, jambes en 90/90 d’un côté.',
+    'Fais pivoter les deux genoux de l’autre côté, sans les mains si possible.',
+    'Passe lentement d’un côté à l’autre, dos droit.',
+  ], ['Aller trop vite.', 'Se pencher en arrière.']),
+  mob('enroule_debout', 'Enroulé debout', [
+    'Debout, pieds largeur de bassin, genoux souples.',
+    'Descends vertèbre par vertèbre, menton vers la poitrine, bras qui pendent.',
+    'Reste relâché en bas, puis remonte lentement.',
+  ], ['Descendre d’un bloc.', 'Bloquer les genoux.']),
+]
+
+export const EXERCISES: Record<string, Exercise> = Object.fromEntries([...list, ...MOBILITY].map((e) => [e.id, e]))

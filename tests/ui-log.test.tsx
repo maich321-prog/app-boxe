@@ -330,3 +330,15 @@ describe('LogForm : douleur autre', () => {
     expect((await store.listLogs())[0].pains).toEqual([{ zone: 'autre', score: 0, note: 'dos' }])
   })
 })
+
+describe('LogForm mobilité', () => {
+  it('MOB : solo, 10 min, effort 2 préremplis', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    location.hash = '#/noter?code=MOB3&prpe=2'
+    const spy = vi.spyOn(store, 'saveLog')
+    render(<App store={store} today={TUE} />)
+    fireEvent.submit((await screen.findByRole('button', { name: /enregistrer/i })).closest('form')!)
+    await waitFor(() => expect(spy).toHaveBeenCalled())
+    expect(spy.mock.calls[0][0]).toMatchObject({ origin: 'solo', durationMin: 10, rpe: 2, templateCode: 'MOB3' })
+  })
+})

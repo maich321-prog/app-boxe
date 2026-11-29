@@ -1,3 +1,4 @@
+import { trainingLogs } from '../domain/mobility'
 import { useEffect, useState } from 'preact/hooks'
 import { addDays, weekdayOf } from '../domain/dates'
 import { chronicWeeklyMean, weekLoad } from '../domain/load'
@@ -80,7 +81,8 @@ export function Week({ profile, today }: { profile: Profile; today: string }) {
         {error ? <p class="banner error" role="alert">{error}</p> : <p class="muted" style="margin-top:22px">Chargement…</p>}
       </section>
     )
-  const { checks, logs, events } = data
+  const { checks, events } = data
+  const logs = trainingLogs(data.logs)
   const startDate = profile.startDate ?? ''
   const counted = startDate ? logs.filter((l) => l.date >= startDate) : logs
   const chronic = chronicWeeklyMean(today, counted)

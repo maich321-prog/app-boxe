@@ -1,5 +1,6 @@
 import { addDays, daysBetween, weekdayOf } from './dates'
 import { dayClass, weekLoad, chronicWeeklyMean } from './load'
+import { trainingLogs } from './mobility'
 import type { DayClass, ISODate, Profile, SessionLog, Weekday } from './types'
 
 const ORDER: DayClass[] = ['repos', 'facile', 'moyen', 'dur', 'sommet']
@@ -39,7 +40,8 @@ function buildClubAssumption(today: ISODate, logs: SessionLog[]): Record<Weekday
   return result
 }
 
-export function priorConstraints(today: ISODate, logs: SessionLog[], profile: Profile): PriorConstraints {
+export function priorConstraints(today: ISODate, allLogs: SessionLog[], profile: Profile): PriorConstraints {
+  const logs = trainingLogs(allLogs)
   const clubAssumption = buildClubAssumption(today, logs)
   const result: PriorConstraints = {
     maxClass: 'sommet',

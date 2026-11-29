@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { addDays, daysBetween, formatDateFR, weekdayOf } from '../domain/dates'
 import { FITNESS_KINDS, formatDelta, formatValue, homeStats, latestWithDelta } from '../domain/fitness'
+import { isMobilityLog, mobilityDay, trainingLogs } from '../domain/mobility'
 import { planDay, type DayPlan } from '../domain/planner'
 import { trainingStreak } from '../domain/streak'
 import type { FitnessKind, FitnessTest, Light, MorningCheck, Profile, SessionLog } from '../domain/types'
@@ -8,7 +9,7 @@ import { weightStatus } from '../domain/weight'
 import { lastBackupDate } from '../storage/backup'
 import { TEMPLATES } from '../library/templates'
 import { DAY_LETTERS, DAY_NAMES, longDate, shortDate } from './format'
-import { IconArrow, IconChevron, IconTheme, QUALITY_LABEL } from './icons'
+import { IconArrow, IconCheck, IconChevron, IconTheme, QUALITY_LABEL } from './icons'
 import { LOAD_ERROR, useStore } from './storeContext'
 import { nextTheme, THEME_LABEL, useTheme } from './theme'
 
@@ -47,7 +48,7 @@ function ThemeToggle() {
 
 function WeekTicks({ today, logs, restDay, startDate }: { today: string; logs: SessionLog[]; restDay: number; startDate: string }) {
   const start = addDays(today, -(weekdayOf(today) - 1))
-  const trained = new Set(logs.map((l) => l.date))
+  const trained = new Set(trainingLogs(logs).map((l) => l.date))
   return (
     <ol class="ticks" aria-label="Cette semaine">
       {DAY_LETTERS.map((letter, i) => {
@@ -143,6 +144,10 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
   const [a, b] = plan.options
   const tplA = a ? TEMPLATES[a.templateCode] : undefined
   const [runKind, powerKind] = homeStats(tests)
+  const mobN = mobilityDay(today, profile, logs)
+  const mobTpl = TEMPLATES[`MOB${mobN}`]
+  const mobDone = logs.some((l) => l.date === today && isMobilityLog(l))
+  const mobTheme = mobTpl ? mobTpl.title.split(' · ')[2] : ''
 
   return (
     <section class="home">
@@ -183,6 +188,23 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
           <span>Faire mon bilan (30 s)</span>
           <IconArrow />
         </a>
+      )}
+
+      {!beforeStart && mobTpl && (
+        mobDone ? (
+          <p class="row mob done" data-testid="mobilite">
+            <span>Mobilité du matin faite</span>
+            <span class="end"><IconCheck size={18} /></span>
+          </p>
+        ) : (
+          <a class="row mob" data-testid="mobilite" href={`#/seance/MOB${mobN}?vf=1`}>
+            <span>
+              Mobilité du matin · Jour {mobN}
+              <small>{mobTheme}</small>
+            </span>
+            <span class="end">{mobTpl.durationMin} min<IconChevron size={18} /></span>
+          </a>
+        )
       )}
 
       {beforeStart && preview?.options[0] && (

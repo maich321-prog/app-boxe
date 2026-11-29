@@ -264,3 +264,8 @@ details.howto .caps { display: block; margin: 14px 0 6px; }
 .sac.partner .phase { margin-top: 18px; }
 .sac.partner .countdown { font-size: clamp(4rem, 22vw, 6rem); }
 .sac.partner .segbar { margin-top: 16px; }
+
+/* Mobilité du matin : une rangée discrète, plus basse qu'une rangée ordinaire. */
+.row.mob { min-height: 46px; padding: 6px 0; font-size: 15px; border-top: 1px solid var(--rule); margin-top: 14px; }
+.row.mob small { font-size: 12px; }
+.row.mob.done { color: var(--muted); }

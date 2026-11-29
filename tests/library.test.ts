@@ -127,7 +127,8 @@ describe('modèles de séance', () => {
   })
 
   it('commence par un échauffement et finit par un retour au calme', () => {
-    for (const t of templates) {
+    // La mobilité du matin (MOB…) est elle-même l'échauffement : exemptée.
+    for (const t of templates.filter((t) => !t.code.startsWith('MOB'))) {
       expect(WARMUPS, t.code).toContain(t.steps[0].exerciseId)
       expect(COOLDOWNS, t.code).toContain(t.steps[t.steps.length - 1].exerciseId)
     }
@@ -179,6 +180,36 @@ describe('modèles de séance', () => {
         expect(s.workSec, `${code} → ${s.exerciseId}`).toBe(180)
         expect(s.restSec, `${code} → ${s.exerciseId}`).toBe(60)
       }
+    }
+  })
+})
+
+describe('mobilité du matin', () => {
+  const mobs = templates.filter((t) => t.code.startsWith('MOB'))
+
+  it('7 routines MOB1…MOB7, faciles, effort 2, bras sous les épaules', () => {
+    expect(mobs.map((t) => t.code)).toEqual(['MOB1', 'MOB2', 'MOB3', 'MOB4', 'MOB5', 'MOB6', 'MOB7'])
+    for (const t of mobs) {
+      expect(t.quality).toBe('mobilite')
+      expect(t.dayClass).toBe('facile')
+      expect(t.rpeTarget).toBe(2)
+      expect(t.title).toMatch(/^Mobilité du matin · Jour \d · /)
+      expect(t.steps.length).toBe(7)
+      for (const s of t.steps) {
+        const e = EXERCISES[s.exerciseId]
+        expect(e.overhead, s.exerciseId).toBeFalsy()
+        expect(e.heavyPunch, s.exerciseId).toBeFalsy()
+        expect(e.opposition, s.exerciseId).toBeFalsy()
+        expect([...e.howTo, ...e.mistakes].join(' ').toLowerCase(), s.exerciseId).not.toMatch(/au-dessus de la t[êe]te|bras tendus en l.air/)
+      }
+    }
+  })
+
+  it('un côté = 2 rounds de 30 s avec « Change de côté »', () => {
+    for (const s of mobs.flatMap((t) => t.steps).filter((s) => s.rounds === 2)) {
+      expect(s.workSec).toBe(30)
+      expect(s.restSec).toBe(5)
+      expect(s.cue).toBe('Change de côté')
     }
   })
 })

@@ -1,5 +1,6 @@
 // Série de jours d'entraînement : jours d'affilée avec au moins une séance notée.
 import { addDays, weekdayOf } from './dates'
+import { trainingLogs } from './mobility'
 import type { ISODate, SessionLog, Weekday } from './types'
 
 /**
@@ -8,7 +9,7 @@ import type { ISODate, SessionLog, Weekday } from './types'
  * il ne casse pas la série et ne s'y ajoute pas.
  */
 export function trainingStreak(today: ISODate, logs: SessionLog[], restDay: Weekday): number {
-  const trained = new Set(logs.map((l) => l.date))
+  const trained = new Set(trainingLogs(logs).map((l) => l.date))
   let day = trained.has(today) ? today : addDays(today, -1)
   let count = 0
   for (let guard = 0; guard < 5000; guard++) {

@@ -41,6 +41,7 @@ export const IconMinus = (p: P) => <Svg {...p}><path d="M6 12h12" /></Svg>
 export const IconPlus = (p: P) => <Svg {...p}><path d="M6 12h12M12 6v12" /></Svg>
 export const IconClose = (p: P) => <Svg {...p}><path d="M7 7l10 10M17 7L7 17" /></Svg>
 export const IconChevron = (p: P) => <Svg {...p}><path d="M9 5l7 7-7 7" /></Svg>
+export const IconCheck = (p: P) => <Svg {...p}><path d="M5 12.5l4.5 4.5L19 7.5" /></Svg>
 export const IconSound = (p: P) => <Svg {...p}><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" /></Svg>
 export const IconMute = (p: P) => <Svg {...p}><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M16 9.5l5 5M21 9.5l-5 5" /></Svg>
 

@@ -1,3 +1,4 @@
+import { isMobilityCode } from '../domain/mobility'
 import { useRef, useState } from 'preact/hooks'
 import { addDays, weekdayOf } from '../domain/dates'
 import { morningLight } from '../domain/morning'
@@ -63,14 +64,15 @@ export interface LogFormProps {
 export function LogForm({ profile, today, code, plannedRpe, origin }: LogFormProps) {
   const store = useStore()
   const template = code ? TEMPLATES[code] : undefined
+  const isMob = isMobilityCode(code)
   const startOrigin = origin ?? (code ? 'solo' : 'club')
   const defaultDuration = (o: 'club' | 'solo', d: string) =>
-    String(o === 'club' ? clubMinutes(profile, d) : template ? template.durationMin : 60)
+    String(o === 'club' ? clubMinutes(profile, d) : isMob ? 10 : template ? template.durationMin : 60)
   const startDate = defaultDate(profile, today, startOrigin)
   const [org, setOrg] = useState<'club' | 'solo'>(startOrigin)
   const [date, setDate] = useState(startDate)
   const [duration, setDuration] = useState(() => defaultDuration(startOrigin, startDate))
-  const [rpe, setRpe] = useState<number | null>(null)
+  const [rpe, setRpe] = useState<number | null>(isMob ? 2 : null)
   const [spar, setSpar] = useState(false)
   const [rounds, setRounds] = useState('3')
   const [intensity, setIntensity] = useState<number | undefined>()

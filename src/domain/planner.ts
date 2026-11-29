@@ -2,6 +2,7 @@
 import { addDays, daysBetween, weekdayOf } from './dates'
 import { activeLocks } from './locks'
 import { morningLight } from './morning'
+import { trainingLogs } from './mobility'
 import { priorConstraints } from './prior'
 import {
   classRank, dedup, isoWeek, isStale, lastDoneByQuality, minusHours, templateAllowed, type Quality,
@@ -91,7 +92,7 @@ export function planDay(input: PlanInput): DayPlan {
   }
   const finish = (options: PlannedOption[], extra: string[] = []): DayPlan => {
     const plan: DayPlan = { date: today, light, reasons: dedup([...reasons, ...extra]), club: slot, options, locks }
-    const note = clubNote(today, wd, logs)
+    const note = clubNote(today, wd, trainingLogs(logs))
     if (note) plan.clubNote = note
     return plan
   }
@@ -112,7 +113,8 @@ export function planDay(input: PlanInput): DayPlan {
     if (orange && (t.rpeTarget > 6 || t.quality === 'cardio_dur')) return false
     return templateAllowed(t, locks, profile)
   }
-  const last = lastDoneByQuality(today, logs)
+  const trained = trainingLogs(logs)
+  const last = lastDoneByQuality(today, trained)
   const stale = (code: string) => isStale(TEMPLATES[code].quality, today, last)
   const pool = PREFERENCE.map(variant).filter(allowed)
 
@@ -133,7 +135,7 @@ export function planDay(input: PlanInput): DayPlan {
     return finish(pickB ? [option(pickA, clubWhy(pickA)), option(pickB, clubWhy(pickB))] : [option(pickA, clubWhy(pickA))])
   }
 
-  const main = skeleton(today, wd, logs, allowed)
+  const main = skeleton(today, wd, trained, allowed)
   if (main && orange) {
     const short = variant(main)
     const tech = pool.find((c) => TEMPLATES[c].quality === 'technique')

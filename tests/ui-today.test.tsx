@@ -313,3 +313,25 @@ describe('Douleur autre : note', () => {
     expect((await store.listChecks())[0].pains).toEqual([{ zone: 'autre', score: 0, note: 'genou' }])
   })
 })
+
+describe('Mobilité du matin (Accueil)', () => {
+  it('une rangée discrète vers MOB1, puis cochée une fois la routine notée', async () => {
+    const profile = { ...defaultProfile('2026-11-29'), startDate: '2026-12-01' }
+    const store = createMemoryStore({ profile, checks: [check()] })
+    const { unmount } = render(<App store={store} today={TUE} />)
+    const row = (await screen.findByTestId('mobilite')) as HTMLAnchorElement
+    expect(row.getAttribute('href')).toBe('#/seance/MOB1?vf=1')
+    expect(row.textContent).toMatch(/Jour 1/)
+    expect(screen.getByText('Commencer')).toBeTruthy()
+    unmount()
+    const done = createMemoryStore({
+      profile,
+      checks: [check()],
+      logs: [{ id: 'm', date: TUE, origin: 'solo', templateCode: 'MOB1', durationMin: 10, rpe: 2, pains: [] }],
+    })
+    render(<App store={done} today={TUE} />)
+    const row2 = await screen.findByTestId('mobilite')
+    expect(row2.tagName).toBe('P')
+    expect(row2.textContent).toMatch(/faite/)
+  })
+})
