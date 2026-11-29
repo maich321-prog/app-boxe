@@ -1,0 +1,83 @@
+export type ISODate = string // YYYY-MM-DD, date locale
+export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7 // 1 = lundi
+export type DayClass = 'repos' | 'facile' | 'moyen' | 'dur' | 'sommet'
+export type Light = 'vert' | 'orange' | 'rouge' | 'inconnu'
+
+export interface ClubSlot {
+  weekday: Weekday
+  start: string // HH:MM
+  end: string // HH:MM
+}
+
+export interface Profile {
+  birthYear: number
+  startWeightKg: number
+  targetWeightKg: number
+  weightPlanStart: ISODate
+  gainKgPerWeek: number
+  fightFormat: { rounds: number; roundSec: number; restSec: number }
+  clubSlots: ClubSlot[]
+  soloEarliest: Record<Weekday, string | null>
+  restDay: Weekday
+  shoulderRestriction: boolean
+  partnerAvailable: boolean
+}
+
+export interface PainEntry {
+  zone: 'main' | 'epaule' | 'autre'
+  score: number
+}
+
+export interface MorningCheck {
+  date: ISODate
+  sleepH: number
+  muscle: 1 | 2 | 3 | 4 | 5
+  energy: 1 | 2 | 3 | 4 | 5
+  mood: 1 | 2 | 3 | 4 | 5
+  weightKg?: number
+  sick: boolean
+  headSymptoms: boolean
+  busyDay: boolean
+  pains: PainEntry[]
+}
+
+export interface Sparring {
+  rounds: number
+  intensity: 1 | 2 | 3 | 4
+  headContact: boolean
+  firstAttacks?: number
+  guard?: 0 | 1 | 2
+  distance?: 0 | 1 | 2
+}
+
+export interface SessionLog {
+  id: string
+  date: ISODate
+  origin: 'club' | 'solo'
+  templateCode?: string
+  durationMin: number
+  rpe: number
+  plannedRpe?: number
+  sparring?: Sparring
+  pains: PainEntry[]
+  estimated?: boolean
+  overrideOfLight?: Light
+}
+
+export interface MedicalEvent {
+  id: string
+  date: ISODate
+  type: 'points' | 'abandon' | 'ko' | 'rsc_tete' | 'perte_connaissance' | 'blessure'
+  clearedByDoctor?: boolean
+}
+
+export interface Lock {
+  kind:
+    | 'aucune_opposition'
+    | 'aucune_boxe'
+    | 'pas_de_frappe_lourde'
+    | 'pas_au_dessus_tete'
+    | 'repos'
+  until: ISODate | null
+  reason: string
+}
