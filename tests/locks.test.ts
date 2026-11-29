@@ -120,13 +120,35 @@ describe('activeLocks', () => {
     expect(l[0].until).toBeNull()
   })
 
-  it('sparring avec contact à la tête hier: aucune_opposition 48 h', () => {
+  it('sparring avec contact à la tête: aucune_opposition 48 h (jours J, J+1 et J+2)', () => {
     const logs = [log('2026-12-05', { sparring: { rounds: 4, intensity: 3, headContact: true } })]
     const l = activeLocks('2026-12-06', [], [], logs, profile)
     expect(l).toHaveLength(1)
     expect(l[0].kind).toBe('aucune_opposition')
-    expect(l[0].until).toBe('2026-12-07')
-    expect(activeLocks('2026-12-07', [], [], logs, profile)).toEqual([])
+    expect(l[0].until).toBe('2026-12-08')
+    expect(activeLocks('2026-12-05', [], [], logs, profile)).toHaveLength(1)
+    expect(activeLocks('2026-12-07', [], [], logs, profile)).toHaveLength(1)
+    expect(activeLocks('2026-12-08', [], [], logs, profile)).toEqual([])
+  })
+
+  it('douleur notée dans une séance (sans douleur au bilan): verrou frappe lourde', () => {
+    const logs = [log('2026-12-05', { pains: [{ zone: 'main', score: 4 }] })]
+    const checks = [check('2026-12-05')]
+    expect(activeLocks('2026-12-05', [], checks, logs, profile).map((x) => x.kind)).toEqual(['pas_de_frappe_lourde'])
+    expect(activeLocks('2026-12-06', [], [...checks, check('2026-12-06')], logs, profile).map((x) => x.kind)).toEqual(['pas_de_frappe_lourde'])
+  })
+
+  it('douleur de séance: levée seulement après 2 bilans de suite sans douleur', () => {
+    const logs = [log('2026-12-05', { pains: [{ zone: 'epaule', score: 5 }] })]
+    const checks = [check('2026-12-05'), check('2026-12-06'), check('2026-12-07')]
+    expect(activeLocks('2026-12-06', [], checks, logs, profile)).toHaveLength(2)
+    expect(activeLocks('2026-12-07', [], checks, logs, profile)).toEqual([])
+  })
+
+  it('douleur de séance un jour sans bilan: compte aussi', () => {
+    const logs = [log('2026-12-06', { pains: [{ zone: 'main', score: 3 }] })]
+    const checks = [check('2026-12-04'), check('2026-12-05')]
+    expect(activeLocks('2026-12-06', [], checks, logs, profile).map((x) => x.kind)).toEqual(['pas_de_frappe_lourde'])
   })
 
   it('sparring sans contact: rien', () => {

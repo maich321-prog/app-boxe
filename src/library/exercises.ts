@@ -168,6 +168,7 @@ const list: Exercise[] = [
     intensity: { rpe: 5, cue: 'Moyen : tu peux dire 5 ou 6 mots, pas une phrase.' },
     equipment: ['sac'],
     tags: ['garde', 'technique'],
+    heavyPunch: true,
   },
   {
     id: 'frite_piscine',
@@ -242,6 +243,7 @@ const list: Exercise[] = [
     intensity: { rpe: 6, cue: 'Soutenu : tu peux dire 4 ou 5 mots.' },
     equipment: ['sac'],
     tags: ['distance', 'technique'],
+    heavyPunch: true,
   },
   {
     id: 'shadow_jab_premier',

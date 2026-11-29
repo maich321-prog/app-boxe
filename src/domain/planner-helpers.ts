@@ -26,7 +26,9 @@ export function templateAllowed(tpl: SessionTemplate, locks: Lock[], profile: Pr
     const e = EXERCISES[exerciseId]
     if (!e) return false
     if (!profile.partnerAvailable && e.equipment.includes('partenaire')) return false
-    if ((kinds.has('aucune_opposition') || kinds.has('aucune_boxe')) && e.opposition) return false
+    // Douleur (pas de frappe lourde) : pas d'opposition non plus, les coups reçus ne se dosent pas.
+    const noOpposition = kinds.has('aucune_opposition') || kinds.has('aucune_boxe') || kinds.has('pas_de_frappe_lourde')
+    if (noOpposition && e.opposition) return false
     if ((kinds.has('pas_de_frappe_lourde') || kinds.has('aucune_boxe')) && e.heavyPunch) return false
     if (kinds.has('pas_au_dessus_tete') && e.overhead) return false
     if (kinds.has('aucune_boxe') && e.tags.some((t) => (BOXING_TAGS as readonly string[]).includes(t))) return false

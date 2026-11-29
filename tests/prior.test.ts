@@ -27,18 +27,29 @@ describe('priorConstraints', () => {
   it('historique vide → aucune contrainte', () => {
     const r = priorConstraints(THU, [], profile)
     expect(r).toMatchObject({ maxClass: 'sommet', volumeFactor: 1, forceRest: false, reasons: [] })
-    expect(r.clubAssumption[3]).toBe(7)
+    expect(r.clubAssumption[3]).toBe(6)
   })
 
-  it('hier solo rpe 8 → maxClass moyen', () => {
+  it('hier solo rpe 8 (sommet) → maxClass facile', () => {
     const r = priorConstraints(THU, [log({ rpe: 8 })], profile)
-    expect(r.maxClass).toBe('moyen')
-    expect(r.reasons.length).toBeGreaterThan(0)
+    expect(r.maxClass).toBe('facile')
+    expect(r.reasons).toContain("Hier c'était un sommet : aujourd'hui facile seulement.")
   })
 
-  it('club de mercredi non loggé → rpe 7 supposé → moyen', () => {
-    const r = priorConstraints(THU, [log({ date: '2026-12-01', rpe: 3 })], profile)
+  it('hier club avec sparring appuyé à la tête (sommet) → maxClass facile', () => {
+    const r = priorConstraints(THU, [log({ origin: 'club', rpe: 6, durationMin: 90, sparring: { rounds: 4, intensity: 3, headContact: true } })], profile)
+    expect(r.maxClass).toBe('facile')
+  })
+
+  it('hier dur (rpe 7) → maxClass moyen', () => {
+    const r = priorConstraints(THU, [log({ rpe: 7 })], profile)
     expect(r.maxClass).toBe('moyen')
+    expect(r.reasons.some((s) => s.includes('moyen maximum'))).toBe(true)
+  })
+
+  it('club de mercredi non loggé → rpe 6 supposé (moyen) → pas de limite', () => {
+    const r = priorConstraints(THU, [log({ date: '2026-12-01', rpe: 3 })], profile)
+    expect(r.maxClass).toBe('sommet')
   })
 
   it('club de mercredi loggé rpe 5 → pas de limite', () => {
@@ -100,6 +111,6 @@ describe('priorConstraints', () => {
     ]
     const r = priorConstraints(THU, logs, profile)
     expect(r.clubAssumption[3]).toBe(5)
-    expect(r.clubAssumption[1]).toBe(7)
+    expect(r.clubAssumption[1]).toBe(6)
   })
 })

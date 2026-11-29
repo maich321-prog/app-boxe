@@ -4,7 +4,8 @@ import type { DayClass, ISODate, Profile, SessionLog, Weekday } from './types'
 
 const ORDER: DayClass[] = ['repos', 'facile', 'moyen', 'dur', 'sommet']
 const WEEKDAYS: Weekday[] = [1, 2, 3, 4, 5, 6, 7]
-const DEFAULT_CLUB_RPE = 7
+/** RPE supposé d'une séance de club non notée (R18 : 6, « moyen ») ; un vrai log le remplace. */
+const DEFAULT_CLUB_RPE = 6
 
 export interface PriorConstraints {
   maxClass: DayClass
@@ -76,7 +77,10 @@ export function priorConstraints(today: ISODate, logs: SessionLog[], profile: Pr
 
   // C1
   const yClass = dayClass(yesterday, all)
-  if (yClass === 'dur' || yClass === 'sommet') {
+  if (yClass === 'sommet') {
+    limit('facile')
+    result.reasons.push('Hier c\'était un sommet : aujourd\'hui facile seulement.')
+  } else if (yClass === 'dur') {
     limit('moyen')
     result.reasons.push('Hier c\'était dur : aujourd\'hui on reste sur du moyen maximum.')
   }

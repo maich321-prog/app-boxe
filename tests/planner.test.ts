@@ -122,13 +122,41 @@ describe('planDay', () => {
     expect(codes(p)).toEqual(['M1_routine_mentale', 'P1_mobilite_epaule'])
   })
 
-  it('mardi après club du lundi loggé rpe 9 → aucune option dure', () => {
+  it('mardi après club du lundi loggé rpe 9 (sommet) → 2 options faciles, A technique', () => {
     const p = plan(TUE, { logs: [log(MON, { origin: 'club', rpe: 9, durationMin: 90 })] })
     expect(p.options).toHaveLength(2)
-    for (const o of p.options) {
-      expect(['dur', 'sommet']).not.toContain(TEMPLATES[o.templateCode].dayClass)
+    for (const o of p.options) expect(TEMPLATES[o.templateCode].dayClass).toBe('facile')
+    expect(TEMPLATES[p.options[0].templateCode].quality).toBe('technique')
+    expect(p.reasons).toContain("Hier c'était un sommet : aujourd'hui facile seulement.")
+  })
+
+  it('après un sommet : jamais la récup devant une technique facile permise', () => {
+    const logs = [
+      log('2026-11-27', { templateCode: 'T1_garde', rpe: 4, durationMin: 42 }),
+      log('2026-11-28', { templateCode: 'C1_footing', rpe: 3, durationMin: 40 }),
+      log(MON, { origin: 'club', rpe: 9, durationMin: 90 }),
+    ]
+    for (const c of [check(TUE), check(TUE, { busyDay: true })]) {
+      const p = plan(TUE, { logs, check: c })
+      expect(p.options).toHaveLength(2)
+      for (const o of p.options) expect(TEMPLATES[o.templateCode].dayClass).toBe('facile')
+      expect(TEMPLATES[p.options[0].templateCode].quality).toBe('technique')
     }
-    expect(p.reasons.some((r) => r.includes('Hier'))).toBe(true)
+  })
+
+  it('douleur main 4 → aucun exercice au sac, à frappe lourde ni avec opposition', () => {
+    for (let i = 0; i < 7; i++) {
+      const day = addDays(MON, i)
+      const c = check(day, { pains: [{ zone: 'main', score: 4 }] })
+      const p = plan(day, { check: c })
+      for (const o of p.options) {
+        for (const e of exercisesOf(o.templateCode)) {
+          expect(e.heavyPunch, `${o.templateCode} → ${e.id}`).toBeFalsy()
+          expect(e.opposition, `${o.templateCode} → ${e.id}`).toBeFalsy()
+          expect(e.equipment.length === 1 && e.equipment[0] === 'sac', `${o.templateCode} → ${e.id}`).toBe(false)
+        }
+      }
+    }
   })
 
   it('verrou KO → aucun modèle avec opposition ou frappe lourde, aucune technique', () => {
@@ -159,6 +187,8 @@ describe('planDay', () => {
     expect(templateAllowed(TEMPLATES.T4_pattes_partenaire, [], { ...profile, partnerAvailable: false })).toBe(false)
     expect(templateAllowed(TEMPLATES.T4_pattes_partenaire, [lock('aucune_opposition')], profile)).toBe(false)
     expect(templateAllowed(TEMPLATES.C4_sprints_sac, [lock('pas_de_frappe_lourde')], profile)).toBe(false)
+    expect(templateAllowed(TEMPLATES.T4_pattes_partenaire, [lock('pas_de_frappe_lourde')], profile)).toBe(false)
+    expect(templateAllowed(TEMPLATES.T2_distance, [lock('pas_de_frappe_lourde')], profile)).toBe(false)
     expect(templateAllowed(TEMPLATES.C2_4x4, [lock('aucune_boxe')], profile)).toBe(true)
     expect(templateAllowed(TEMPLATES.T1_garde, [lock('aucune_boxe')], profile)).toBe(false)
     expect(templateAllowed(TEMPLATES.T1_garde, [lock('repos')], profile)).toBe(false)

@@ -1,5 +1,5 @@
 import { addDays, daysBetween } from './dates'
-import type { ISODate, Lock, MedicalEvent, MorningCheck, Profile, SessionLog } from './types'
+import type { ISODate, Lock, MedicalEvent, MorningCheck, PainEntry, Profile, SessionLog } from './types'
 
 const CHAIN_TYPES: ReadonlyArray<MedicalEvent['type']> = ['abandon', 'ko', 'rsc_tete']
 
@@ -49,20 +49,30 @@ function fightLocks(today: ISODate, events: MedicalEvent[]): Lock[] {
   return locks
 }
 
-function painLocks(today: ISODate, checks: MorningCheck[]): Lock[] {
+function painLocks(today: ISODate, checks: MorningCheck[], logs: SessionLog[]): Lock[] {
   const past = checks.filter((c) => c.date <= today).sort((a, b) => a.date.localeCompare(b.date))
-  const score = (c: MorningCheck, zone: string) =>
-    c.pains.filter((p) => p.zone === zone).reduce((m, p) => Math.max(m, p.score), 0)
+  const pastLogs = logs.filter((l) => l.date <= today)
+  const maxOf = (pains: PainEntry[], zone: string) =>
+    pains.filter((p) => p.zone === zone).reduce((m, p) => Math.max(m, p.score), 0)
+  // Score du jour = le plus haut entre le bilan et les séances notées ce jour-là.
+  const dayScore = (date: ISODate, zone: string) => {
+    let s = 0
+    for (const c of past) if (c.date === date) s = Math.max(s, maxOf(c.pains, zone))
+    for (const l of pastLogs) if (l.date === date) s = Math.max(s, maxOf(l.pains, zone))
+    return s
+  }
+  const dates = [...new Set([...past.map((c) => c.date), ...pastLogs.map((l) => l.date)])].sort()
   const locks: Lock[] = []
   for (const zone of ['main', 'epaule'] as const) {
-    let lastIdx = -1
-    past.forEach((c, i) => { if (score(c, zone) >= 3) lastIdx = i })
-    if (lastIdx < 0) continue
-    const after = past.slice(lastIdx + 1).slice(-2)
+    const painDates = dates.filter((d) => dayScore(d, zone) >= 3)
+    if (painDates.length === 0) continue
+    const lastPain = painDates[painDates.length - 1]
+    // Levée : les 2 derniers bilans après la douleur, consécutifs et sans douleur.
+    const after = past.filter((c) => c.date > lastPain).slice(-2)
     const cleared =
       after.length === 2 &&
       daysBetween(after[0].date, after[1].date) === 1 &&
-      after.every((c) => score(c, zone) < 3)
+      after.every((c) => dayScore(c.date, zone) < 3)
     if (cleared) continue
     const where = zone === 'main' ? 'à la main' : "à l'épaule"
     const reason = `Douleur ${where} : pas de frappe lourde jusqu'à 2 jours de suite sans douleur.`
@@ -93,7 +103,7 @@ export function activeLocks(
     locks.push({ kind: 'aucune_opposition', until, reason }, { kind: 'repos', until, reason })
   }
 
-  locks.push(...painLocks(today, checks))
+  locks.push(...painLocks(today, checks, logs))
 
   if (profile.shoulderRestriction) {
     locks.push({
@@ -107,9 +117,10 @@ export function activeLocks(
     .filter((l) => l.sparring?.headContact && l.date <= today)
     .sort((a, b) => b.date.localeCompare(a.date))[0]
   if (headLog) {
+    // 48 h : le jour même, le lendemain et le surlendemain (until est exclusif).
     locks.push({
       kind: 'aucune_opposition',
-      until: addDays(headLog.date, 2),
+      until: addDays(headLog.date, 3),
       reason: 'Coups à la tête reçus il y a moins de 48 h : pas d\'opposition en solo.',
     })
   }
