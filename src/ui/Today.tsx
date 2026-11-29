@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { daysBetween } from '../domain/dates'
+import { addDays, daysBetween, formatDateFR } from '../domain/dates'
 import { planDay, type DayPlan } from '../domain/planner'
 import type { Light, MorningCheck, Profile } from '../domain/types'
 import { weightStatus } from '../domain/weight'
@@ -52,6 +52,7 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
   if (error) return <p class="banner error" role="alert">{LOAD_ERROR}</p>
   if (!data) return <p class="muted">Chargement…</p>
   const { plan, check, weight } = data
+  const noOpposition = plan.locks.some((l) => l.kind === 'aucune_boxe' || l.kind === 'aucune_opposition')
 
   return (
     <section>
@@ -59,7 +60,11 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
       {backupDue(today) && (
         <p class="banner">Pense à faire une sauvegarde de tes données (Réglages).</p>
       )}
-      {!check && (
+      {check ? (
+        <a class="btn" href="#/bilan">
+          Modifier mon bilan
+        </a>
+      ) : (
         <a class="btn primary" href="#/bilan">
           Faire mon bilan (30 s)
         </a>
@@ -79,7 +84,7 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
       {plan.locks.map((l) => (
         <p class="banner lock" key={l.kind + l.reason}>
           {l.reason}
-          {l.until ? ` (jusqu'au ${l.until})` : ''}
+          {l.until ? ` (jusqu'au ${formatDateFR(addDays(l.until, -1))} inclus)` : ''}
         </p>
       ))}
       {plan.club && (
@@ -88,6 +93,7 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
           <p>
             {plan.club.start} – {plan.club.end}
           </p>
+          {noOpposition && <p class="banner lock">Pas de sparring ni de combat au club</p>}
           {plan.clubNote && <p class="muted">{plan.clubNote}</p>}
           <a class="btn" href="#/noter?origin=club">
             Noter la séance du club
@@ -108,6 +114,9 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
           </a>
         </div>
       ))}
+      <a class="btn" href="#/noter">
+        Noter une séance
+      </a>
       <p class="weight">
         Poids prévu : {weight.planned.toFixed(1)} kg · moyenne 7 jours :{' '}
         {weight.avg === null ? 'pas assez de pesées' : `${weight.avg.toFixed(1)} kg`}

@@ -113,7 +113,103 @@ describe('LogForm', () => {
   })
 })
 
+describe('LogForm : double envoi, sparring, club noté en retard', () => {
+  const WED = '2026-12-02'
+  const THU = '2026-12-03'
+
+  it('un double clic n’enregistre qu’une fois (bouton bloqué)', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    let release!: () => void
+    const save = vi.fn(() => new Promise<void>((r) => (release = r)))
+    store.saveLog = save
+    location.hash = '#/noter?origin=club'
+    render(<App store={store} today={MON} />)
+    await screen.findByText('Noter une séance')
+    fireEvent.click(screen.getByLabelText('Effort 6'))
+    const btn = screen.getByText('Enregistrer la séance') as HTMLButtonElement
+    fireEvent.click(btn)
+    await waitFor(() => expect(btn.disabled).toBe(true))
+    fireEvent.click(btn)
+    expect(save).toHaveBeenCalledTimes(1)
+    release()
+    await waitFor(() => expect(location.hash).toBe('#/'))
+  })
+
+  it('un nouvel essai après un échec réécrit la même séance (même id)', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    const real = store.saveLog
+    const ids: string[] = []
+    let fails = 1
+    store.saveLog = async (l) => {
+      ids.push(l.id)
+      if (fails-- > 0) throw new Error('boom')
+      await real(l)
+    }
+    location.hash = '#/noter?origin=club'
+    render(<App store={store} today={MON} />)
+    await screen.findByText('Noter une séance')
+    fireEvent.click(screen.getByLabelText('Effort 6'))
+    fireEvent.click(screen.getByText('Enregistrer la séance'))
+    await screen.findByText(/Impossible d'enregistrer/)
+    fireEvent.click(screen.getByText('Enregistrer la séance'))
+    await waitFor(() => expect(location.hash).toBe('#/'))
+    expect(ids).toHaveLength(2)
+    expect(ids[0]).toBe(ids[1])
+    expect(await store.listLogs()).toHaveLength(1)
+  })
+
+  it("sparring sans intensité choisie : message, rien d'enregistré", async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    location.hash = '#/noter?origin=club'
+    render(<App store={store} today={MON} />)
+    await screen.findByText('Noter une séance')
+    fireEvent.click(screen.getByLabelText('Effort 6'))
+    fireEvent.click(screen.getByLabelText("J'ai fait du sparring"))
+    for (const n of [1, 2, 3, 4]) expect(screen.getByLabelText(`Intensité ${n}`).getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(screen.getByText('Enregistrer la séance'))
+    expect(await screen.findByText("Choisis l'intensité du sparring.")).toBeTruthy()
+    expect(await store.listLogs()).toHaveLength(0)
+  })
+
+  it('club noté un jour sans club : date du dernier club, durée recalculée', async () => {
+    const p = defaultProfile('2026-11-29')
+    p.clubSlots[0] = { weekday: 1, start: '18:00', end: '20:00' } // lundi 120 min
+    const store = createMemoryStore({ profile: p })
+    location.hash = '#/noter?origin=club'
+    render(<App store={store} today={THU} />)
+    await screen.findByText('Noter une séance')
+    const date = screen.getByLabelText('Date') as HTMLInputElement
+    const dur = screen.getByLabelText('Durée (minutes)') as HTMLInputElement
+    expect(date.value).toBe(WED)
+    expect(dur.value).toBe('90')
+    fireEvent.input(date, { target: { value: MON } })
+    await waitFor(() => expect(dur.value).toBe('120'))
+    fireEvent.click(screen.getByText('Seul'))
+    await waitFor(() => expect(dur.value).toBe('60'))
+    fireEvent.click(screen.getByText('Club'))
+    await waitFor(() => expect(dur.value).toBe('120'))
+    fireEvent.input(dur, { target: { value: '75' } })
+    fireEvent.click(screen.getByText('Seul'))
+    expect(dur.value).toBe('75')
+  })
+
+  it('un jour de club : la date reste aujourd’hui', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    location.hash = '#/noter?origin=club'
+    render(<App store={store} today={MON} />)
+    await screen.findByText('Noter une séance')
+    expect((screen.getByLabelText('Date') as HTMLInputElement).value).toBe(MON)
+  })
+})
+
 describe('Today : séance du club', () => {
+  it('lien « Noter une séance » toujours présent', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    render(<App store={store} today={TUE} />)
+    const link = await screen.findByText('Noter une séance')
+    expect(link.getAttribute('href')).toBe('#/noter')
+  })
+
   it('le bouton mène à #/noter?origin=club', async () => {
     const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
     render(<App store={store} today={MON} />)

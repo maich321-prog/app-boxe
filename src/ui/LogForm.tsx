@@ -1,5 +1,5 @@
-import { useState } from 'preact/hooks'
-import { weekdayOf } from '../domain/dates'
+import { useRef, useState } from 'preact/hooks'
+import { addDays, weekdayOf } from '../domain/dates'
 import { morningLight } from '../domain/morning'
 import type { Light, PainEntry, Profile, SessionLog, Sparring } from '../domain/types'
 import { TEMPLATES } from '../library/templates'
@@ -34,9 +34,21 @@ function minutes(hhmm: string): number {
   return h * 60 + m
 }
 
-function clubMinutes(profile: Profile, today: string): number {
-  const slot = profile.clubSlots.find((s) => s.weekday === weekdayOf(today))
+function clubMinutes(profile: Profile, date: string): number {
+  const slot = profile.clubSlots.find((s) => s.weekday === weekdayOf(date))
   return slot ? minutes(slot.end) - minutes(slot.start) : 90
+}
+
+const isClubDay = (profile: Profile, date: string) => profile.clubSlots.some((s) => s.weekday === weekdayOf(date))
+
+/** Club noté un jour sans club : on propose le dernier jour de club passé. */
+function defaultDate(profile: Profile, today: string, org: 'club' | 'solo'): string {
+  if (org !== 'club' || isClubDay(profile, today)) return today
+  for (let i = 1; i <= 7; i++) {
+    const d = addDays(today, -i)
+    if (isClubDay(profile, d)) return d
+  }
+  return today
 }
 
 export interface LogFormProps {
@@ -81,15 +93,16 @@ export function LogForm({ profile, today, code, plannedRpe, origin }: LogFormPro
   const store = useStore()
   const template = code ? TEMPLATES[code] : undefined
   const startOrigin = origin ?? (code ? 'solo' : 'club')
+  const defaultDuration = (o: 'club' | 'solo', d: string) =>
+    String(o === 'club' ? clubMinutes(profile, d) : template ? template.durationMin : 60)
+  const startDate = defaultDate(profile, today, startOrigin)
   const [org, setOrg] = useState<'club' | 'solo'>(startOrigin)
-  const [date, setDate] = useState(today)
-  const [duration, setDuration] = useState(
-    String(template ? template.durationMin : startOrigin === 'club' ? clubMinutes(profile, today) : 60),
-  )
+  const [date, setDate] = useState(startDate)
+  const [duration, setDuration] = useState(() => defaultDuration(startOrigin, startDate))
   const [rpe, setRpe] = useState<number | null>(null)
   const [spar, setSpar] = useState(false)
   const [rounds, setRounds] = useState('3')
-  const [intensity, setIntensity] = useState<number>(2)
+  const [intensity, setIntensity] = useState<number | undefined>()
   const [headContact, setHeadContact] = useState(false)
   const [firstAttacks, setFirstAttacks] = useState('')
   const [guard, setGuard] = useState<number | undefined>()
@@ -97,19 +110,39 @@ export function LogForm({ profile, today, code, plannedRpe, origin }: LogFormPro
   const [painZone, setPainZone] = useState<'' | 'main' | 'epaule' | 'autre'>('')
   const [painScore, setPainScore] = useState(0)
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  // Un seul id par formulaire : un nouvel essai après un échec réécrit la même séance.
+  const id = useRef(newId())
+  const dateEdited = useRef(false)
+  const durationEdited = useRef(false)
+
+  function changeOrigin(o: 'club' | 'solo') {
+    setOrg(o)
+    const d = dateEdited.current ? date : defaultDate(profile, today, o)
+    setDate(d)
+    if (!durationEdited.current) setDuration(defaultDuration(o, d))
+  }
+
+  function changeDate(d: string) {
+    dateEdited.current = true
+    setDate(d)
+    if (!durationEdited.current) setDuration(defaultDuration(org, d))
+  }
 
   async function save(e: Event) {
     e.preventDefault()
+    if (saving) return
     const durationMin = parseInt(duration, 10)
     if (!Number.isFinite(durationMin) || durationMin <= 0) return setError('La durée doit être un nombre de minutes.')
     if (rpe === null) return setError('Choisis ton effort (0 à 10).')
     const roundsN = parseInt(rounds, 10)
     if (spar && (!Number.isFinite(roundsN) || roundsN <= 0)) return setError('Le nombre de rounds doit être un nombre.')
+    if (spar && intensity === undefined) return setError("Choisis l'intensité du sparring.")
     const pains: PainEntry[] = painZone ? [{ zone: painZone, score: painScore }] : []
-    const log: SessionLog = { id: newId(), date, origin: org, durationMin, rpe, pains }
+    const log: SessionLog = { id: id.current, date, origin: org, durationMin, rpe, pains }
     if (code) log.templateCode = code
     if (plannedRpe !== undefined && Number.isFinite(plannedRpe)) log.plannedRpe = plannedRpe
-    if (spar) {
+    if (spar && intensity !== undefined) {
       const s: Sparring = { rounds: roundsN, intensity: intensity as 1 | 2 | 3 | 4, headContact }
       const fa = parseInt(firstAttacks, 10)
       if (Number.isFinite(fa)) s.firstAttacks = fa
@@ -117,6 +150,7 @@ export function LogForm({ profile, today, code, plannedRpe, origin }: LogFormPro
       if (distance !== undefined) s.distance = distance as 0 | 1 | 2
       log.sparring = s
     }
+    setSaving(true)
     try {
       if (org === 'solo' && rpe > 6 && date === today) {
         const checks = await store.listChecks()
@@ -126,6 +160,7 @@ export function LogForm({ profile, today, code, plannedRpe, origin }: LogFormPro
       await store.saveLog(log)
     } catch {
       setError(SAVE_ERROR)
+      setSaving(false)
       return
     }
     navigate('#/')
@@ -149,7 +184,7 @@ export function LogForm({ profile, today, code, plannedRpe, origin }: LogFormPro
               key={o}
               class={org === o ? 'pick selected' : 'pick'}
               aria-pressed={org === o}
-              onClick={() => setOrg(o)}
+              onClick={() => changeOrigin(o)}
             >
               {o === 'club' ? 'Club' : 'Seul'}
             </button>
@@ -158,11 +193,19 @@ export function LogForm({ profile, today, code, plannedRpe, origin }: LogFormPro
       </fieldset>
       <label class="field">
         Date
-        <input type="date" value={date} max={today} onInput={(e) => setDate(e.currentTarget.value || today)} />
+        <input type="date" value={date} max={today} onInput={(e) => changeDate(e.currentTarget.value || today)} />
       </label>
       <label class="field">
         Durée (minutes)
-        <input type="text" inputMode="numeric" value={duration} onInput={(e) => setDuration(e.currentTarget.value)} />
+        <input
+          type="text"
+          inputMode="numeric"
+          value={duration}
+          onInput={(e) => {
+            durationEdited.current = true
+            setDuration(e.currentTarget.value)
+          }}
+        />
       </label>
       <fieldset class="scale">
         <legend>Effort (0 à 10)</legend>
@@ -220,7 +263,7 @@ export function LogForm({ profile, today, code, plannedRpe, origin }: LogFormPro
           <input type="range" min="0" max="10" value={painScore} onInput={(e) => setPainScore(parseInt(e.currentTarget.value, 10))} />
         </label>
       )}
-      <button type="submit" class="btn primary">
+      <button type="submit" class="btn primary" disabled={saving}>
         Enregistrer la séance
       </button>
     </form>

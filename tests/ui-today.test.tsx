@@ -63,11 +63,74 @@ describe('MorningForm', () => {
     render(<App store={store} today={TUE} />)
     fireEvent.click(await screen.findByText(/Faire mon bilan/))
     await screen.findByText('Bilan du matin')
+    await waitFor(() => expect((screen.getByText('Enregistrer') as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(screen.getByLabelText('Énergie 2'))
     fireEvent.click(screen.getByText('Enregistrer'))
     await waitFor(async () => expect(await store.listChecks()).toHaveLength(1))
     expect((await store.listChecks())[0].energy).toBe(2)
     await waitFor(() => expect(location.hash).toBe('#/'))
+  })
+})
+
+describe('Today : bilan déjà fait, verrous, club', () => {
+  const MON = '2026-11-30'
+
+  it('bilan déjà fait : lien « Modifier mon bilan »', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29'), checks: [check()] })
+    render(<App store={store} today={TUE} />)
+    const link = await screen.findByText('Modifier mon bilan')
+    expect(link.getAttribute('href')).toBe('#/bilan')
+  })
+
+  it('verrou : dates jj/mm/aaaa et dernier jour bloqué inclus', async () => {
+    const events = [{ id: 'k', date: '2026-11-20', type: 'ko' as const }]
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29'), checks: [check()], events })
+    render(<App store={store} today={TUE} />)
+    expect(await screen.findByText(/depuis le 20\/11\/2026.*\(jusqu'au 19\/12\/2026 inclus\)/)).toBeTruthy()
+  })
+
+  it('verrou de boxe ou d’opposition : pas de sparring au club', async () => {
+    const events = [{ id: 'k', date: '2026-11-20', type: 'ko' as const }]
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29'), events })
+    render(<App store={store} today={MON} />)
+    expect(await screen.findByText('Pas de sparring ni de combat au club')).toBeTruthy()
+  })
+
+  it('sans verrou : pas de mention au club', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    render(<App store={store} today={MON} />)
+    await screen.findByText("Club aujourd'hui")
+    expect(screen.queryByText('Pas de sparring ni de combat au club')).toBeNull()
+  })
+})
+
+describe('MorningForm : chargement', () => {
+  it('Enregistrer bloqué tant que le bilan existant n’est pas chargé', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29'), checks: [check({ energy: 5, muscle: 2 })] })
+    const real = store.listChecks
+    let release!: () => void
+    store.listChecks = () => new Promise((r) => (release = () => r(real())))
+    location.hash = '#/bilan'
+    render(<App store={store} today={TUE} />)
+    await screen.findByText('Bilan du matin')
+    const btn = screen.getByText('Enregistrer') as HTMLButtonElement
+    expect(btn.disabled).toBe(true)
+    fireEvent.click(screen.getByLabelText('Énergie 2')) // touché avant la fin du chargement
+    release()
+    await waitFor(() => expect(btn.disabled).toBe(false))
+    expect(screen.getByLabelText('Énergie 2').getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByLabelText('Muscles 2').getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('chargement impossible : erreur et Enregistrer reste bloqué', async () => {
+    const store = createMemoryStore({ profile: defaultProfile('2026-11-29') })
+    store.listChecks = async () => {
+      throw new Error('boom')
+    }
+    location.hash = '#/bilan'
+    render(<App store={store} today={TUE} />)
+    expect(await screen.findByText(/Impossible de lire tes données/)).toBeTruthy()
+    expect((screen.getByText('Enregistrer') as HTMLButtonElement).disabled).toBe(true)
   })
 })
 
@@ -94,6 +157,7 @@ describe('erreurs de stockage', () => {
     location.hash = '#/bilan'
     render(<App store={store} today={TUE} />)
     await screen.findByText('Bilan du matin')
+    await waitFor(() => expect((screen.getByText('Enregistrer') as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(screen.getByText('Enregistrer'))
     expect(await screen.findByText(/Impossible d'enregistrer/)).toBeTruthy()
     expect(location.hash).toBe('#/bilan')

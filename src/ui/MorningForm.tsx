@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import type { MorningCheck, PainEntry } from '../domain/types'
 import { navigate } from './App'
 import { LOAD_ERROR, SAVE_ERROR, useStore } from './storeContext'
@@ -52,29 +52,52 @@ export function MorningForm({ today }: { today: string }) {
   const [painScore, setPainScore] = useState(0)
   const [otherPains, setOtherPains] = useState<PainEntry[]>([])
   const [error, setError] = useState('')
+  // Enregistrer reste bloqué tant que le bilan déjà noté n'est pas chargé (sinon on l'écraserait).
+  const [loaded, setLoaded] = useState(false)
+  // Champs déjà touchés : le chargement ne les écrase pas.
+  const touched = useRef(new Set<string>())
+  const edit = <T,>(key: string, setter: (v: T) => void) => (v: T) => {
+    touched.current.add(key)
+    setter(v)
+  }
 
   useEffect(() => {
+    let cancelled = false
     store.listChecks().then((all) => {
+      if (cancelled) return
       const c = all.find((x) => x.date === today)
-      if (!c) return
-      setSleepH(c.sleepH)
-      setMuscle(c.muscle)
-      setEnergy(c.energy)
-      setMood(c.mood)
-      setWeight(c.weightKg === undefined ? '' : String(c.weightKg))
-      setSick(c.sick)
-      setHeadSymptoms(c.headSymptoms)
-      setBusyDay(c.busyDay)
-      if (c.pains[0]) {
-        setPainZone(c.pains[0].zone)
-        setPainScore(c.pains[0].score)
+      if (c) {
+        const fill = (key: string, apply: () => void) => {
+          if (!touched.current.has(key)) apply()
+        }
+        fill('sleepH', () => setSleepH(c.sleepH))
+        fill('muscle', () => setMuscle(c.muscle))
+        fill('energy', () => setEnergy(c.energy))
+        fill('mood', () => setMood(c.mood))
+        fill('weight', () => setWeight(c.weightKg === undefined ? '' : String(c.weightKg)))
+        fill('sick', () => setSick(c.sick))
+        fill('headSymptoms', () => setHeadSymptoms(c.headSymptoms))
+        fill('busyDay', () => setBusyDay(c.busyDay))
+        fill('pain', () => {
+          if (c.pains[0]) {
+            setPainZone(c.pains[0].zone)
+            setPainScore(c.pains[0].score)
+          }
+          setOtherPains(c.pains.slice(1))
+        })
       }
-      setOtherPains(c.pains.slice(1))
-    }).catch(() => setError(LOAD_ERROR))
+      setLoaded(true)
+    }).catch(() => {
+      if (!cancelled) setError(LOAD_ERROR)
+    })
+    return () => {
+      cancelled = true
+    }
   }, [store, today])
 
   async function save(e: Event) {
     e.preventDefault()
+    if (!loaded) return
     const w = parseFloat(weight.replace(',', '.'))
     const c: MorningCheck = {
       date: today,
@@ -114,22 +137,22 @@ export function MorningForm({ today }: { today: string }) {
           max="14"
           inputMode="decimal"
           value={sleepH}
-          onInput={(e) => setSleepH(parseFloat(e.currentTarget.value) || 0)}
+          onInput={(e) => edit('sleepH', setSleepH)(parseFloat(e.currentTarget.value) || 0)}
         />
       </label>
-      <Scale label="Muscles" value={muscle} onChange={setMuscle} />
-      <Scale label="Énergie" value={energy} onChange={setEnergy} />
-      <Scale label="Humeur" value={mood} onChange={setMood} />
+      <Scale label="Muscles" value={muscle} onChange={edit('muscle', setMuscle)} />
+      <Scale label="Énergie" value={energy} onChange={edit('energy', setEnergy)} />
+      <Scale label="Humeur" value={mood} onChange={edit('mood', setMood)} />
       <label class="field">
         Poids du matin (kg, facultatif)
-        <input type="text" inputMode="decimal" value={weight} onInput={(e) => setWeight(e.currentTarget.value)} />
+        <input type="text" inputMode="decimal" value={weight} onInput={(e) => edit('weight', setWeight)(e.currentTarget.value)} />
       </label>
-      <Toggle label="Je suis malade" checked={sick} onChange={setSick} />
-      <Toggle label="Maux de tête, vertiges ou nausées" checked={headSymptoms} onChange={setHeadSymptoms} />
-      <Toggle label="Journée chargée" checked={busyDay} onChange={setBusyDay} />
+      <Toggle label="Je suis malade" checked={sick} onChange={edit('sick', setSick)} />
+      <Toggle label="Maux de tête, vertiges ou nausées" checked={headSymptoms} onChange={edit('headSymptoms', setHeadSymptoms)} />
+      <Toggle label="Journée chargée" checked={busyDay} onChange={edit('busyDay', setBusyDay)} />
       <label class="field">
         Douleur
-        <select value={painZone} onChange={(e) => setPainZone(e.currentTarget.value as typeof painZone)}>
+        <select value={painZone} onChange={(e) => edit('pain', setPainZone)(e.currentTarget.value as typeof painZone)}>
           <option value="">Aucune</option>
           <option value="main">Main</option>
           <option value="epaule">Épaule</option>
@@ -144,11 +167,11 @@ export function MorningForm({ today }: { today: string }) {
             min="0"
             max="10"
             value={painScore}
-            onInput={(e) => setPainScore(parseInt(e.currentTarget.value, 10))}
+            onInput={(e) => edit('pain', setPainScore)(parseInt(e.currentTarget.value, 10))}
           />
         </label>
       )}
-      <button type="submit" class="btn primary">
+      <button type="submit" class="btn primary" disabled={!loaded}>
         Enregistrer
       </button>
     </form>

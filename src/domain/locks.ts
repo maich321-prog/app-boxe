@@ -1,4 +1,4 @@
-import { addDays, daysBetween } from './dates'
+import { addDays, daysBetween, formatDateFR } from './dates'
 import type { ISODate, Lock, MedicalEvent, MorningCheck, PainEntry, Profile, SessionLog } from './types'
 
 const CHAIN_TYPES: ReadonlyArray<MedicalEvent['type']> = ['abandon', 'ko', 'rsc_tete']
@@ -23,7 +23,7 @@ function fightLocks(today: ISODate, events: MedicalEvent[]): Lock[] {
     else if (chain === 2) { days = 60; label = '2 KO/arrêts de suite' }
     else if (e.type === 'abandon') { days = 14; label = 'abandon' }
     else { days = 30; label = e.type === 'ko' ? 'KO' : 'arrêt pour coup à la tête' }
-    let reason = `Pas de boxe : ${label}, ${days} jours depuis le ${e.date}.`
+    let reason = `Pas de boxe : ${label}, ${days} jours depuis le ${formatDateFR(e.date)}.`
     const since = daysBetween(e.date, today)
     if (e.type !== 'abandon' && since >= 14 && since <= 20) {
       reason += ' Fais ton examen médical entre J14 et J20.'
@@ -36,13 +36,13 @@ function fightLocks(today: ISODate, events: MedicalEvent[]): Lock[] {
       locks.push({
         kind: 'aucune_boxe',
         until: addDays(e.date, 90),
-        reason: `Pas de boxe : perte de connaissance le ${e.date}, 90 jours.`,
+        reason: `Pas de boxe : perte de connaissance le ${formatDateFR(e.date)}, 90 jours.`,
       })
     } else if (e.type === 'blessure' && !e.clearedByDoctor) {
       locks.push({
         kind: 'aucune_boxe',
         until: null,
-        reason: `Pas de boxe : blessure du ${e.date}, jusqu'à l'accord du médecin.`,
+        reason: `Pas de boxe : blessure du ${formatDateFR(e.date)}, jusqu'à l'accord du médecin (Réglages).`,
       })
     }
   }
