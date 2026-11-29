@@ -6,6 +6,9 @@ import { App } from './ui/App'
 
 const root = document.getElementById('app')!
 
+// Demande au navigateur de ne pas effacer les données de l'app (iOS les vide sinon après un temps sans usage).
+navigator.storage?.persist?.().catch(() => {})
+
 createIdbStore()
   .then((store) => {
     render(<App store={store} />, root)
