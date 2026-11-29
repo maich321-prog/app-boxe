@@ -1,4 +1,4 @@
-import type { MedicalEvent, MorningCheck, Profile, SessionLog } from '../domain/types'
+import type { FitnessTest, MedicalEvent, MorningCheck, Profile, SessionLog } from '../domain/types'
 import { parseBackup, serializeBackup, type ImportResult } from './backup'
 import * as db from './db'
 
@@ -13,6 +13,9 @@ export interface Store {
   listEvents(): Promise<MedicalEvent[]>
   saveEvent(e: MedicalEvent): Promise<void>
   deleteEvent(id: string): Promise<void>
+  listTests(): Promise<FitnessTest[]>
+  saveTest(t: FitnessTest): Promise<void>
+  deleteTest(id: string): Promise<void>
   exportBackup(): Promise<string>
   importBackup(json: string): Promise<ImportResult>
 }
@@ -32,6 +35,9 @@ export async function createIdbStore(name: string = db.DEFAULT_DB_NAME): Promise
     listEvents: () => db.listEvents(d),
     saveEvent: (e) => db.saveEvent(d, e),
     deleteEvent: (id) => db.deleteEvent(d, id),
+    listTests: () => db.listTests(d),
+    saveTest: (t) => db.saveTest(d, t),
+    deleteTest: (id) => db.deleteTest(d, id),
     async exportBackup() {
       return serializeBackup(await db.readAll(d))
     },
@@ -53,6 +59,7 @@ export interface MemorySeed {
   checks?: MorningCheck[]
   logs?: SessionLog[]
   events?: MedicalEvent[]
+  tests?: FitnessTest[]
 }
 
 export function createMemoryStore(seed: MemorySeed = {}): Store {
@@ -60,6 +67,7 @@ export function createMemoryStore(seed: MemorySeed = {}): Store {
   const checks = new Map((seed.checks ?? []).map((c) => [c.date, c]))
   const logs = new Map((seed.logs ?? []).map((l) => [l.id, l]))
   const events = new Map((seed.events ?? []).map((e) => [e.id, e]))
+  const tests = new Map((seed.tests ?? []).map((t) => [t.id, t]))
   const sorted = <T>(m: Map<string, T>) =>
     [...m.entries()]
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -87,12 +95,20 @@ export function createMemoryStore(seed: MemorySeed = {}): Store {
     deleteEvent: async (id) => {
       events.delete(id)
     },
+    listTests: async () => sorted(tests),
+    saveTest: async (t) => {
+      tests.set(t.id, structuredClone(t))
+    },
+    deleteTest: async (id) => {
+      tests.delete(id)
+    },
     async exportBackup() {
       return serializeBackup({
         profile,
         checks: sorted(checks),
         logs: sorted(logs),
         events: sorted(events),
+        tests: sorted(tests),
       })
     },
     async importBackup(json) {
@@ -102,9 +118,11 @@ export function createMemoryStore(seed: MemorySeed = {}): Store {
       checks.clear()
       logs.clear()
       events.clear()
+      tests.clear()
       parsed.data.checks.forEach((c) => checks.set(c.date, c))
       parsed.data.logs.forEach((l) => logs.set(l.id, l))
       parsed.data.events.forEach((e) => events.set(e.id, e))
+      parsed.data.tests.forEach((t) => tests.set(t.id, t))
       return { ok: true }
     },
   }

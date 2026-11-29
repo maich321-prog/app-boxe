@@ -14,6 +14,7 @@ export function serializeBackup(data: AllData, now: Date = new Date()): string {
       checks: data.checks,
       logs: data.logs,
       events: data.events,
+      tests: data.tests,
     },
     null,
     2,
@@ -80,6 +81,12 @@ const eventOk = shaped({
   type: oneOf('points', 'abandon', 'ko', 'rsc_tete', 'perte_connaissance', 'blessure'),
   clearedByDoctor: opt(bool),
 })
+const testOk = shaped({
+  id: str,
+  date,
+  kind: oneOf('1km', '3km', '5km', 'sac', 'rounds'),
+  value: (v) => num(v) && v >= 0,
+})
 const soloEarliestOk = (v: unknown) =>
   isObj(v) && [1, 2, 3, 4, 5, 6, 7].every((d) => v[d] === null || hhmm(v[d]))
 const profileOk = shaped({
@@ -125,7 +132,9 @@ export function parseBackup(
   const err =
     listError(raw.checks, checkOk, 'checks') ??
     listError(raw.logs, logOk, 'logs') ??
-    listError(raw.events, eventOk, 'events')
+    listError(raw.events, eventOk, 'events') ??
+    // Les sauvegardes d'avant les tests physiques n'ont pas cette liste.
+    (raw.tests === undefined ? null : listError(raw.tests, testOk, 'tests'))
   if (err) return { ok: false, error: err }
   return {
     ok: true,
@@ -134,6 +143,7 @@ export function parseBackup(
       checks: raw.checks as AllData['checks'],
       logs: raw.logs as AllData['logs'],
       events: raw.events as AllData['events'],
+      tests: (raw.tests ?? []) as AllData['tests'],
     },
   }
 }

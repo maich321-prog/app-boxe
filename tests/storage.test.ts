@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { MedicalEvent, MorningCheck, SessionLog } from '../src/domain/types'
+import { openDB as idbOpen } from 'idb'
+import type { FitnessTest, MedicalEvent, MorningCheck, SessionLog } from '../src/domain/types'
 import { lastBackupDate, setLastBackupDate } from '../src/storage/backup'
 import { defaultProfile, openDB, readAll, replaceAll, saveLog } from '../src/storage/db'
 import { createIdbStore, createMemoryStore, type Store } from '../src/storage/store'
@@ -13,6 +14,8 @@ const log: SessionLog = {
   id: 'l1', date: '2026-11-28', origin: 'club', durationMin: 90, rpe: 7, pains: [],
 }
 const event: MedicalEvent = { id: 'e1', date: '2026-11-28', type: 'points' }
+const test1: FitnessTest = { id: 't1', date: '2026-11-02', kind: '1km', value: 250 }
+const test2: FitnessTest = { id: 't2', date: '2026-11-29', kind: 'sac', value: 142 }
 
 const B = (over: Record<string, unknown>) =>
   JSON.stringify({ app: 'app-boxe', version: 1, profile: null, checks: [], logs: [], events: [], ...over })
@@ -105,6 +108,53 @@ describe.each(Object.keys(factories))('Store contract (%s)', (kind) => {
     expect(await store.listLogs()).toEqual([])
   })
 
+  it('round-trips and deletes fitness tests', async () => {
+    expect(await store.listTests()).toEqual([])
+    await store.saveTest(test1)
+    await store.saveTest(test2)
+    await store.saveTest({ ...test1, value: 245 })
+    expect(await store.listTests()).toEqual([{ ...test1, value: 245 }, test2])
+    await store.deleteTest('t1')
+    expect(await store.listTests()).toEqual([test2])
+  })
+
+  it('export includes tests and import restores them', async () => {
+    await store.saveTest(test1)
+    await store.saveTest(test2)
+    const json = await store.exportBackup()
+    expect(JSON.parse(json).tests).toEqual([test1, test2])
+    const other = await factories[kind]()
+    await other.saveTest({ id: 'old', date: '2026-10-01', kind: '3km', value: 800 })
+    expect(await other.importBackup(json)).toEqual({ ok: true })
+    expect(await other.listTests()).toEqual([test1, test2])
+  })
+
+  it('accepts an old backup without tests (and replaces them like the rest)', async () => {
+    await store.saveTest(test1)
+    expect(await store.importBackup(B({ logs: [log] }))).toEqual({ ok: true })
+    expect(await store.listLogs()).toEqual([log])
+    expect(await store.listTests()).toEqual([])
+  })
+
+  it.each([
+    ['tests not array', B({ tests: {} })],
+    ['test bad kind', B({ tests: [{ ...test1, kind: '10km' }] })],
+    ['test value string', B({ tests: [{ ...test1, value: '250' }] })],
+    ['test bad date', B({ tests: [{ ...test1, date: '02/11/2026' }] })],
+    ['test missing id', B({ tests: [{ date: '2026-11-02', kind: '1km', value: 250 }] })],
+  ])('rejects %s and keeps tests', async (_n, bad) => {
+    await store.saveTest(test1)
+    const res = await store.importBackup(bad)
+    expect(res.ok).toBe(false)
+    if (!res.ok) expect(res.error).toMatch(/sauvegarde/i)
+    expect(await store.listTests()).toEqual([test1])
+  })
+
+  it.each(['1km', '3km', '5km', 'sac', 'rounds'])('accepts test kind %s in a backup', async (k) => {
+    expect(await store.importBackup(B({ tests: [{ ...test1, kind: k }] }))).toEqual({ ok: true })
+    expect((await store.listTests())[0].kind).toBe(k)
+  })
+
   it.each([
     ['wrong app', '{"foo":1}'],
     ['invalid JSON', 'pas du json {'],
@@ -149,6 +199,33 @@ describe.each(Object.keys(factories))('Store contract (%s)', (kind) => {
   })
 })
 
+describe('IndexedDB migration v1 → v2', () => {
+  it('keeps existing data and adds the tests store', async () => {
+    const name = 'test-db-migration'
+    const v1 = await idbOpen(name, 1, {
+      upgrade(db) {
+        db.createObjectStore('profile')
+        db.createObjectStore('checks', { keyPath: 'date' })
+        db.createObjectStore('logs', { keyPath: 'id' })
+        db.createObjectStore('events', { keyPath: 'id' })
+      },
+    })
+    await v1.put('profile', defaultProfile('2026-11-29'), 'main')
+    await v1.put('checks', check)
+    await v1.put('logs', log)
+    await v1.put('events', event)
+    v1.close()
+    const store = await createIdbStore(name)
+    expect(await store.getProfile()).toEqual(defaultProfile('2026-11-29'))
+    expect(await store.listChecks()).toEqual([check])
+    expect(await store.listLogs()).toEqual([log])
+    expect(await store.listEvents()).toEqual([event])
+    expect(await store.listTests()).toEqual([])
+    await store.saveTest(test1)
+    expect(await store.listTests()).toEqual([test1])
+  })
+})
+
 describe('last backup date', () => {
   it('is null until set, then persists in localStorage', () => {
     localStorage.clear()
@@ -163,7 +240,7 @@ describe('replaceAll atomicity (bypassing validation)', () => {
   it('leaves existing data untouched when a put throws on an invalid key', async () => {
     const d = await openDB('test-db-atomic')
     await saveLog(d, log)
-    const bad = { profile: undefined, checks: [], logs: [{ ...log, id: null } as never], events: [] }
+    const bad = { profile: undefined, checks: [], logs: [{ ...log, id: null } as never], events: [], tests: [] }
     await expect(replaceAll(d, bad)).rejects.toBeDefined()
     expect((await readAll(d)).logs).toEqual([log])
   })

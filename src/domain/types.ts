@@ -71,6 +71,16 @@ export interface MedicalEvent {
   clearedByDoctor?: boolean
 }
 
+export type FitnessKind = '1km' | '3km' | '5km' | 'sac' | 'rounds'
+
+/** Test physique. 1km/3km/5km : secondes. sac : coups sur 3 × 30 s. rounds : rounds de 3 min tenus. */
+export interface FitnessTest {
+  id: string
+  date: ISODate
+  kind: FitnessKind
+  value: number
+}
+
 export interface Lock {
   kind:
     | 'aucune_opposition'

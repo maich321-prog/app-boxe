@@ -1,5 +1,6 @@
 import { openDB as idbOpen, type DBSchema, type IDBPDatabase } from 'idb'
 import type {
+  FitnessTest,
   ISODate,
   MedicalEvent,
   MorningCheck,
@@ -14,6 +15,7 @@ interface BoxeSchema extends DBSchema {
   checks: { key: string; value: MorningCheck }
   logs: { key: string; value: SessionLog }
   events: { key: string; value: MedicalEvent }
+  tests: { key: string; value: FitnessTest }
 }
 
 export type DB = IDBPDatabase<BoxeSchema>
@@ -23,6 +25,7 @@ export interface AllData {
   checks: MorningCheck[]
   logs: SessionLog[]
   events: MedicalEvent[]
+  tests: FitnessTest[]
 }
 
 const PROFILE_KEY = 'main'
@@ -56,12 +59,16 @@ export function defaultProfile(today: ISODate): Profile {
 }
 
 export function openDB(name: string = DEFAULT_DB_NAME): Promise<DB> {
-  return idbOpen<BoxeSchema>(name, 1, {
-    upgrade(db) {
-      db.createObjectStore('profile')
-      db.createObjectStore('checks', { keyPath: 'date' })
-      db.createObjectStore('logs', { keyPath: 'id' })
-      db.createObjectStore('events', { keyPath: 'id' })
+  return idbOpen<BoxeSchema>(name, 2, {
+    // Migrations cumulatives : les données des versions précédentes sont gardées.
+    upgrade(db, oldVersion) {
+      if (oldVersion < 1) {
+        db.createObjectStore('profile')
+        db.createObjectStore('checks', { keyPath: 'date' })
+        db.createObjectStore('logs', { keyPath: 'id' })
+        db.createObjectStore('events', { keyPath: 'id' })
+      }
+      if (oldVersion < 2) db.createObjectStore('tests', { keyPath: 'id' })
     },
   })
 }
@@ -85,16 +92,23 @@ export const saveEvent = async (db: DB, e: MedicalEvent) => {
   await db.put('events', e)
 }
 
+export const listTests = (db: DB) => db.getAll('tests')
+export const saveTest = async (db: DB, t: FitnessTest) => {
+  await db.put('tests', t)
+}
+export const deleteTest = (db: DB, id: string) => db.delete('tests', id)
+
 export async function readAll(db: DB): Promise<AllData> {
-  const tx = db.transaction(['profile', 'checks', 'logs', 'events'], 'readonly')
-  const [profile, checks, logs, events] = await Promise.all([
+  const tx = db.transaction(['profile', 'checks', 'logs', 'events', 'tests'], 'readonly')
+  const [profile, checks, logs, events, tests] = await Promise.all([
     tx.objectStore('profile').get(PROFILE_KEY),
     tx.objectStore('checks').getAll(),
     tx.objectStore('logs').getAll(),
     tx.objectStore('events').getAll(),
+    tx.objectStore('tests').getAll(),
     tx.done,
   ])
-  return { profile, checks, logs, events }
+  return { profile, checks, logs, events, tests }
 }
 
 /**
@@ -102,13 +116,14 @@ export async function readAll(db: DB): Promise<AllData> {
  * A missing profile in `data` keeps the existing one.
  */
 export async function replaceAll(db: DB, data: AllData): Promise<void> {
-  const tx = db.transaction(['profile', 'checks', 'logs', 'events'], 'readwrite')
+  const tx = db.transaction(['profile', 'checks', 'logs', 'events', 'tests'], 'readwrite')
   tx.done.catch(() => {})
   try {
     const profile = tx.objectStore('profile')
     const checks = tx.objectStore('checks')
     const logs = tx.objectStore('logs')
     const events = tx.objectStore('events')
+    const tests = tx.objectStore('tests')
     const ops: Promise<unknown>[] = []
     // Swallow per-request rejections: a failure surfaces through the first
     // rejection (or a synchronous throw) and the abort below.
@@ -119,10 +134,12 @@ export async function replaceAll(db: DB, data: AllData): Promise<void> {
     q(checks.clear())
     q(logs.clear())
     q(events.clear())
+    q(tests.clear())
     if (data.profile) q(profile.put(data.profile, PROFILE_KEY))
     for (const c of data.checks) q(checks.put(c))
     for (const l of data.logs) q(logs.put(l))
     for (const e of data.events) q(events.put(e))
+    for (const t of data.tests) q(tests.put(t))
     await Promise.all(ops)
   } catch (err) {
     try {
