@@ -1,0 +1,143 @@
+import { useEffect, useState } from 'preact/hooks'
+import type { MorningCheck } from '../domain/types'
+import { navigate } from './App'
+import { useStore } from './storeContext'
+
+type Score = 1 | 2 | 3 | 4 | 5
+const SCORES: Score[] = [1, 2, 3, 4, 5]
+
+function Scale({ label, value, onChange }: { label: string; value: Score; onChange: (v: Score) => void }) {
+  return (
+    <fieldset class="scale">
+      <legend>{label}</legend>
+      <div class="scale-row">
+        {SCORES.map((n) => (
+          <button
+            type="button"
+            key={n}
+            class={n === value ? 'pick selected' : 'pick'}
+            aria-label={`${label} ${n}`}
+            aria-pressed={n === value}
+            onClick={() => onChange(n)}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+      <small class="muted">1 = très bas, 5 = au top</small>
+    </fieldset>
+  )
+}
+
+function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label class="toggle">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.currentTarget.checked)} />
+      <span>{label}</span>
+    </label>
+  )
+}
+
+export function MorningForm({ today }: { today: string }) {
+  const store = useStore()
+  const [sleepH, setSleepH] = useState(8)
+  const [muscle, setMuscle] = useState<Score>(3)
+  const [energy, setEnergy] = useState<Score>(3)
+  const [mood, setMood] = useState<Score>(3)
+  const [weight, setWeight] = useState('')
+  const [sick, setSick] = useState(false)
+  const [headSymptoms, setHeadSymptoms] = useState(false)
+  const [busyDay, setBusyDay] = useState(false)
+  const [painZone, setPainZone] = useState<'' | 'main' | 'epaule' | 'autre'>('')
+  const [painScore, setPainScore] = useState(0)
+
+  useEffect(() => {
+    store.listChecks().then((all) => {
+      const c = all.find((x) => x.date === today)
+      if (!c) return
+      setSleepH(c.sleepH)
+      setMuscle(c.muscle)
+      setEnergy(c.energy)
+      setMood(c.mood)
+      setWeight(c.weightKg === undefined ? '' : String(c.weightKg))
+      setSick(c.sick)
+      setHeadSymptoms(c.headSymptoms)
+      setBusyDay(c.busyDay)
+      if (c.pains[0]) {
+        setPainZone(c.pains[0].zone)
+        setPainScore(c.pains[0].score)
+      }
+    })
+  }, [store, today])
+
+  async function save(e: Event) {
+    e.preventDefault()
+    const w = parseFloat(weight.replace(',', '.'))
+    const c: MorningCheck = {
+      date: today,
+      sleepH,
+      muscle,
+      energy,
+      mood,
+      sick,
+      headSymptoms,
+      busyDay,
+      pains: painZone ? [{ zone: painZone, score: painScore }] : [],
+    }
+    if (Number.isFinite(w)) c.weightKg = w
+    await store.saveCheck(c)
+    navigate('#/')
+  }
+
+  return (
+    <form onSubmit={save}>
+      <h1>Bilan du matin</h1>
+      <label class="field">
+        Sommeil (heures)
+        <input
+          type="number"
+          step="0.5"
+          min="0"
+          max="14"
+          inputMode="decimal"
+          value={sleepH}
+          onInput={(e) => setSleepH(parseFloat(e.currentTarget.value) || 0)}
+        />
+      </label>
+      <Scale label="Muscles" value={muscle} onChange={setMuscle} />
+      <Scale label="Énergie" value={energy} onChange={setEnergy} />
+      <Scale label="Humeur" value={mood} onChange={setMood} />
+      <label class="field">
+        Poids du matin (kg, facultatif)
+        <input type="text" inputMode="decimal" value={weight} onInput={(e) => setWeight(e.currentTarget.value)} />
+      </label>
+      <Toggle label="Je suis malade" checked={sick} onChange={setSick} />
+      <Toggle label="Maux de tête, vertiges ou nausées" checked={headSymptoms} onChange={setHeadSymptoms} />
+      <Toggle label="Journée chargée" checked={busyDay} onChange={setBusyDay} />
+      <label class="field">
+        Douleur
+        <select value={painZone} onChange={(e) => setPainZone(e.currentTarget.value as typeof painZone)}>
+          <option value="">Aucune</option>
+          <option value="main">Main</option>
+          <option value="epaule">Épaule</option>
+          <option value="autre">Autre</option>
+        </select>
+      </label>
+      {painZone && (
+        <label class="field">
+          Intensité de la douleur (0 à 10) : {painScore}
+          <input
+            type="range"
+            min="0"
+            max="10"
+            value={painScore}
+            onInput={(e) => setPainScore(parseInt(e.currentTarget.value, 10))}
+          />
+        </label>
+      )}
+      <button type="submit" class="btn primary">
+        Enregistrer
+      </button>
+    </form>
+  )
+}

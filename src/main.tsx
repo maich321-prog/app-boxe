@@ -1,5 +1,9 @@
 import { render } from 'preact'
 import './index.css'
-import { App } from './app.tsx'
+import './ui/style.css'
+import { createIdbStore } from './storage/store'
+import { App } from './ui/App'
 
-render(<App />, document.getElementById('app')!)
+createIdbStore().then((store) => {
+  render(<App store={store} />, document.getElementById('app')!)
+})

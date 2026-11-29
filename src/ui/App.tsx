@@ -1,0 +1,86 @@
+import { useEffect, useState } from 'preact/hooks'
+import { toLocalISO } from '../domain/dates'
+import type { Profile } from '../domain/types'
+import { defaultProfile } from '../storage/db'
+import type { Store } from '../storage/store'
+import { MorningForm } from './MorningForm'
+import { Settings } from './Settings'
+import { Today } from './Today'
+import { StoreContext } from './storeContext'
+
+export function navigate(path: string) {
+  location.hash = path
+}
+
+function currentRoute(): string {
+  const h = location.hash.replace(/^#/, '')
+  return h === '' ? '/' : h
+}
+
+function Placeholder({ title }: { title: string }) {
+  return (
+    <section>
+      <h1>{title}</h1>
+      <p class="muted">Cet écran arrive bientôt.</p>
+    </section>
+  )
+}
+
+function TabBar({ route }: { route: string }) {
+  const tab = (href: string, label: string, active: boolean) => (
+    <a href={href} class={active ? 'tab active' : 'tab'} aria-current={active ? 'page' : undefined}>
+      {label}
+    </a>
+  )
+  const isToday = route !== '/semaine' && route !== '/reglages'
+  return (
+    <nav class="tabbar">
+      {tab('#/', "Aujourd'hui", isToday)}
+      {tab('#/semaine', 'Semaine', route === '/semaine')}
+      {tab('#/reglages', 'Réglages', route === '/reglages')}
+    </nav>
+  )
+}
+
+export function App({ store, today }: { store: Store; today?: string }) {
+  const [route, setRoute] = useState(currentRoute())
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const day = today ?? toLocalISO(new Date())
+
+  useEffect(() => {
+    const onHash = () => setRoute(currentRoute())
+    addEventListener('hashchange', onHash)
+    return () => removeEventListener('hashchange', onHash)
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      let p = await store.getProfile()
+      if (!p) {
+        p = defaultProfile(day)
+        await store.saveProfile(p)
+      }
+      if (!cancelled) setProfile(p)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [store, day])
+
+  let screen
+  if (!profile) screen = <p class="muted">Chargement…</p>
+  else if (route === '/bilan') screen = <MorningForm today={day} />
+  else if (route === '/reglages') screen = <Settings profile={profile} onSaved={setProfile} today={day} />
+  else if (route.startsWith('/seance/')) screen = <Placeholder title="Séance" />
+  else if (route === '/noter') screen = <Placeholder title="Noter une séance" />
+  else if (route === '/semaine') screen = <Placeholder title="Semaine" />
+  else screen = <Today profile={profile} today={day} />
+
+  return (
+    <StoreContext.Provider value={store}>
+      <main class="app">{screen}</main>
+      <TabBar route={route} />
+    </StoreContext.Provider>
+  )
+}
