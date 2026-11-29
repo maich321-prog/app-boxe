@@ -70,6 +70,12 @@ export function openDB(name: string = DEFAULT_DB_NAME): Promise<DB> {
       }
       if (oldVersion < 2) db.createObjectStore('tests', { keyPath: 'id' })
     },
+    // Une version plus récente de l'app veut mettre la base à jour : on libère la base
+    // et on recharge, pour ne jamais la bloquer (sinon l'autre fenêtre reste vide).
+    blocking(_current, _next, event) {
+      ;(event.target as IDBDatabase).close()
+      if (typeof location !== 'undefined' && typeof location.reload === 'function') location.reload()
+    },
   })
 }
 
