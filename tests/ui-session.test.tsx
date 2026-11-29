@@ -36,7 +36,41 @@ describe('Session', () => {
       vi.advanceTimersByTime(5000)
     })
     expect(timer()).toBe('02:55')
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false)
+    fireEvent.click(screen.getByText('Arrêter'))
+    expect(confirm).toHaveBeenCalledWith('Arrêter la séance ?')
+    expect(location.hash).toBe('#/')
+    confirm.mockReturnValueOnce(true)
     fireEvent.click(screen.getByText('Arrêter'))
     expect(location.hash).toBe('#/noter?code=C6_rythme_combat&prpe=8')
+  })
+
+  const save = (o: object) =>
+    sessionStorage.setItem('seance:C6_rythme_combat', JSON.stringify({ startedAt: null, pausedTotal: 0, pausedAt: null, vf: 1, savedAt: Date.now(), ...o }))
+
+  it('état sauvegardé périmé : séance neuve au premier segment, sans redirection', () => {
+    save({ startedAt: Date.now() - 5 * 3600 * 1000, savedAt: Date.now() - 5 * 3600 * 1000 })
+    render(<Session code="C6_rythme_combat" volumeFactor={1} />)
+    expect(screen.getByText('Démarrer')).toBeTruthy()
+    expect(screen.getByRole('timer').textContent).toBe('03:00')
+    expect(location.hash).toBe('#/')
+  })
+
+  it('état sauvegardé avec un autre vf : ignoré', () => {
+    save({ startedAt: Date.now() - 20_000, vf: 0.7 })
+    render(<Session code="C6_rythme_combat" volumeFactor={1} />)
+    expect(screen.getByText('Démarrer')).toBeTruthy()
+  })
+
+  it('état sauvegardé récent : reprend', () => {
+    save({ startedAt: Date.now() - 20_000 })
+    render(<Session code="C6_rythme_combat" volumeFactor={1} />)
+    expect(screen.queryByText('Démarrer')).toBeNull()
+    expect(screen.getByRole('timer').textContent).toBe('02:40')
+  })
+
+  it('aperçu : prochain round du même exercice', async () => {
+    render(<Session code="C6_rythme_combat" volumeFactor={1} />)
+    expect(screen.getByText("Ensuite : Corde à sauter (round 2/3)")).toBeTruthy()
   })
 })

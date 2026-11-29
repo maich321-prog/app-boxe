@@ -34,3 +34,4 @@ h2 { font-size: 1.15rem; margin: 20px 0 8px; }
 .countdown { font-size: 5.5rem; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; margin: 8px 0; }
 .round { text-align: center; font-size: 1.2rem; margin: 0 0 8px; }
 .session ul { padding-left: 20px; margin: 4px 0; }
+.next.strong { font-weight: 600; text-align: center; }

@@ -10,18 +10,40 @@ interface Saved {
   startedAt: number | null
   pausedTotal: number
   pausedAt: number | null
+  vf: number
+  savedAt: number
 }
+
+const GRACE_MS = 10 * 60 * 1000
+const MAX_AGE_MS = 12 * 3600 * 1000
 
 const key = (code: string) => `seance:${code}`
 
-function load(code: string): Saved {
+function fresh(vf: number): Saved {
+  return { startedAt: null, pausedTotal: 0, pausedAt: null, vf, savedAt: Date.now() }
+}
+
+// Reprend l'état sauvegardé seulement s'il est récent et cohérent ; sinon séance neuve.
+function load(code: string, vf: number, totalMs: number): Saved {
   try {
     const raw = sessionStorage.getItem(key(code))
-    if (raw) return JSON.parse(raw) as Saved
+    if (raw) {
+      const s = JSON.parse(raw) as Saved
+      const now = Date.now()
+      const ref = s.pausedAt ?? now
+      const ok =
+        typeof s.startedAt === 'number' &&
+        s.vf === vf &&
+        typeof s.savedAt === 'number' &&
+        now - s.savedAt <= MAX_AGE_MS &&
+        ref <= s.startedAt + s.pausedTotal + totalMs + GRACE_MS
+      if (ok) return s
+      sessionStorage.removeItem(key(code))
+    }
   } catch {
     /* ignoré */
   }
-  return { startedAt: null, pausedTotal: 0, pausedAt: null }
+  return fresh(vf)
 }
 
 function mmss(sec: number): string {
@@ -46,7 +68,7 @@ function Running({ code, volumeFactor }: { code: string; volumeFactor: number })
   const template = TEMPLATES[code]
   const vf = Math.min(1, Math.max(0.3, Number.isFinite(volumeFactor) ? volumeFactor : 1))
   const timeline = useMemo(() => buildTimeline(template, vf), [template, vf])
-  const [saved, setSaved] = useState<Saved>(() => load(code))
+  const [saved, setSaved] = useState<Saved>(() => load(code, vf, timeline.reduce((n, x) => n + x.durationSec * 1000, 0)))
   const [, setTick] = useState(0)
   const [muted, setMuted] = useState(false)
   const mutedRef = useRef(false)
@@ -55,6 +77,7 @@ function Running({ code, volumeFactor }: { code: string; volumeFactor: number })
   const warned = useRef(-1)
 
   const update = (s: Saved) => {
+    s = { ...s, vf, savedAt: Date.now() }
     setSaved(s)
     try {
       sessionStorage.setItem(key(code), JSON.stringify(s))
@@ -71,6 +94,9 @@ function Running({ code, volumeFactor }: { code: string; volumeFactor: number })
   const seg = timeline[pos.index]
   const running = started && !paused && !pos.done
 
+  const stop = () => {
+    if (window.confirm('Arrêter la séance ?')) finish()
+  }
   const finish = () => {
     try {
       sessionStorage.removeItem(key(code))
@@ -127,7 +153,7 @@ function Running({ code, volumeFactor }: { code: string; volumeFactor: number })
 
   const start = () => {
     unlockAudio()
-    update({ startedAt: Date.now(), pausedTotal: 0, pausedAt: null })
+    update({ ...saved, startedAt: Date.now(), pausedTotal: 0, pausedAt: null })
   }
   const pause = () => update({ ...saved, pausedAt: Date.now() })
   const resume = () => {
@@ -138,11 +164,11 @@ function Running({ code, volumeFactor }: { code: string; volumeFactor: number })
   const skip = () => update({ ...saved, pausedTotal: saved.pausedTotal - pos.remainingSec * 1000 })
 
   const ex = EXERCISES[seg.exerciseId]
-  const nextWork = timeline.slice(pos.index + 1).find((s) => s.kind === 'travail' && s.exerciseId !== seg.exerciseId)
+  const nextWork = timeline.slice(pos.index + 1).find((s) => s.kind === 'travail')
   const next = nextWork ? EXERCISES[nextWork.exerciseId] : undefined
 
   return (
-    <section class="session">
+    <section class="session" onPointerDown={unlockAudio}>
       <p class="muted">{template.title}</p>
       <h1>{seg.kind === 'repos' ? 'Repos' : ex?.name ?? seg.exerciseId}</h1>
       <div class="countdown" role="timer" aria-label="Temps restant">{mmss(pos.remainingSec)}</div>
@@ -153,7 +179,7 @@ function Running({ code, volumeFactor }: { code: string; volumeFactor: number })
         {started && !paused && <button class="btn" onClick={pause}>Pause</button>}
         {started && paused && <button class="btn primary" onClick={resume}>Reprendre</button>}
         {started && <button class="btn" onClick={skip}>Passer</button>}
-        <button class="btn" onClick={finish}>Arrêter</button>
+        <button class="btn" onClick={stop}>Arrêter</button>
         <label class="toggle">
           <input type="checkbox" checked={muted} onChange={(e) => setMuted((e.target as HTMLInputElement).checked)} />
           Couper la voix
@@ -172,7 +198,11 @@ function Running({ code, volumeFactor }: { code: string; volumeFactor: number })
           <ul>{ex.mistakes.map((m) => <li key={m}>{m}</li>)}</ul>
         </>
       )}
-      {next && <p class="muted">Ensuite : {next.name}</p>}
+      {nextWork && (
+        <p class={seg.kind === 'repos' ? 'next strong' : 'muted'}>
+          {seg.kind === 'repos' ? 'Après le repos' : 'Ensuite'} : {next?.name ?? nextWork.exerciseId} (round {nextWork.roundIndex + 1}/{nextWork.roundsTotal})
+        </p>
+      )}
     </section>
   )
 }

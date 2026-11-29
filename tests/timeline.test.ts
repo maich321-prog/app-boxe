@@ -16,6 +16,15 @@ describe('buildTimeline', () => {
     expect(tl[0].exerciseId).toBe('echauffement_corde')
     expect(tl[tl.length - 1].exerciseId).toBe('retour_calme')
   })
+  it('C6 : suite exacte des types, 9 repos, rien après le dernier travail', () => {
+    const tl = buildTimeline(c6, 1)
+    const kinds = tl.map((s) => (s.kind === 'travail' ? 'T' : 'R')).join('')
+    // corde 3 rounds, épaules 1 (0 repos), shadow 2, rythme 3, retour calme 1
+    expect(kinds).toBe('TRTRT' + 'RT' + 'TRTR' + 'TRTRTR' + 'T')
+    expect(tl.filter((s) => s.kind === 'repos')).toHaveLength(8)
+    expect(tl.filter((s) => s.kind === 'travail')).toHaveLength(10)
+    expect(tl[tl.length - 1]).toMatchObject({ kind: 'travail', exerciseId: 'retour_calme' })
+  })
   it('pas de repos après le tout dernier segment de travail', () => {
     const tl = buildTimeline(c6, 1)
     expect(tl[tl.length - 1].kind).toBe('travail')

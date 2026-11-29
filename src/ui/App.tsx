@@ -94,9 +94,14 @@ export function App({ store, today }: { store: Store; today?: string }) {
   else if (route.startsWith('/seance/')) {
     const [path, query = ''] = route.split('?')
     const vf = parseFloat(new URLSearchParams(query).get('vf') ?? '1')
-    const code = decodeURIComponent(path.slice('/seance/'.length))
-    screen = <Session key={code} code={code} volumeFactor={Number.isFinite(vf) ? vf : 1} />
-  } else if (route.startsWith('/noter')) screen = <Placeholder title="Noter une séance" />
+    let code: string | null = null
+    try {
+      code = decodeURIComponent(path.slice('/seance/'.length))
+    } catch {
+      code = null
+    }
+    screen = code === null ? <Today profile={profile} today={day} /> : <Session key={code} code={code} volumeFactor={Number.isFinite(vf) ? vf : 1} />
+  } else if (route === '/noter' || route.startsWith('/noter?')) screen = <Placeholder title="Noter une séance" />
   else if (route === '/semaine') screen = <Placeholder title="Semaine" />
   else screen = <Today profile={profile} today={day} />
 
