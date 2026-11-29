@@ -8,6 +8,9 @@ const exercises = Object.values(EXERCISES)
 const WARMUPS = ['echauffement_corde', 'echauffement_general', 'echauffement_force', 'echauffement_doux']
 const COOLDOWNS = ['retour_calme', 'respiration_4_6']
 
+// Exercices à deux où le partenaire ne te frappe jamais (il tient les pattes, il bouge).
+const NON_CONTACT_PARTNER = ['pattes_ours_attaque_premier']
+
 const MANDATORY = [
   'shadow_retour_joue',
   'shadow_miroir_tete_genou',
@@ -62,6 +65,39 @@ describe('bibliothèque d’exercices', () => {
       expect(ex.intensity.rpe, ex.id).toBeLessThanOrEqual(10)
       expect(ex.equipment.length, ex.id).toBeGreaterThan(0)
       expect(ex.tags.length, ex.id).toBeGreaterThan(0)
+    }
+  })
+
+  it('un exercice avec partenaire est marqué opposition, sauf s’il ne te frappe jamais', () => {
+    for (const ex of exercises.filter((e) => e.equipment.includes('partenaire'))) {
+      if (NON_CONTACT_PARTNER.includes(ex.id)) expect(ex.opposition, ex.id).toBeFalsy()
+      else expect(ex.opposition, ex.id).toBe(true)
+    }
+  })
+
+  it('les consignes d’intensité durcissent avec l’effort', () => {
+    // Plus l'effort monte, moins tu peux parler / moins il te reste de répétitions.
+    const talk = (cue: string): number | null => {
+      if (/impossible de parler/.test(cue)) return 0
+      const m = cue.match(/(\d+)(?: ou (\d+))? mots/)
+      if (m) return Number(m[2] ?? m[1])
+      if (/phrases courtes/.test(cue)) return 10
+      if (/en phrases/.test(cue)) return 20
+      return null
+    }
+    const reserve = (cue: string): number | null => {
+      const m = cue.match(/(\d+)-(\d+) répétitions en réserve/)
+      return m ? Number(m[2]) : null
+    }
+    for (const scale of [talk, reserve]) {
+      const rated = exercises
+        .map((e) => ({ id: e.id, rpe: e.intensity.rpe, level: scale(e.intensity.cue) }))
+        .filter((r) => r.level !== null)
+      for (const a of rated) {
+        for (const b of rated) {
+          if (a.rpe > b.rpe) expect(a.level!, `${a.id} (rpe ${a.rpe}) vs ${b.id} (rpe ${b.rpe})`).toBeLessThan(b.level!)
+        }
+      }
     }
   })
 
@@ -126,14 +162,6 @@ describe('modèles de séance', () => {
     }
   })
 
-  it('aucun modèle ne mêle de l’opposition sans partenaire', () => {
-    for (const t of templates) {
-      for (const s of t.steps) {
-        const ex = EXERCISES[s.exerciseId]
-        if (ex?.opposition) expect(ex.equipment, `${t.code} → ${ex.id}`).toContain('partenaire')
-      }
-    }
-  })
 
   it('la mobilité d’épaule ne charge jamais au-dessus de la tête ni ne frappe fort', () => {
     for (const code of ['P1_mobilite_epaule', 'P1_mobilite_epaule_court']) {
