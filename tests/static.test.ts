@@ -36,6 +36,15 @@ describe('iPhone : pas de glissement horizontal', () => {
     expect(css).toContain('-webkit-text-size-adjust: 100%')
   })
 
+  it('le toucher ne peut pas faire glisser la page de côté (zoom gardé)', () => {
+    const r = css.split(/\r?\n/).find((l) => l.startsWith('html, body {')) ?? ''
+    expect(r).toContain('touch-action: pan-y pinch-zoom')
+  })
+
+  it('la valeur des champs heure/date iOS ne force pas de largeur minimale', () => {
+    expect(css).toMatch(/::-webkit-date-and-time-value \{[^}]*min-width: 0/)
+  })
+
   it('.app est bornée et coupe le débordement', () => {
     expect(rule('.app')).toContain('overflow-x: clip')
     expect(rule('.app')).toContain('max-width: 480px')

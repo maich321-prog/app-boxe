@@ -1,7 +1,8 @@
 :root { color-scheme: dark; --canvas: #121418; --surface: #1d2128; --raised: #262b34; --line: #3a414c; --text: #eef0f3; --muted: #9aa3ad; --ink: #121418; --accent: #f5d142; --focus: #7fb8ff; --danger: #ff5a4d; --light-vert: #3ddc84; --light-orange: #ffb020; --light-rouge: #ff5a4d; --light-inconnu: #8b95a1; --day-repos: #3a414c; --day-facile: #3ddc84; --day-moyen: #ffd23f; --day-dur: #ff9142; --day-sommet: #ff5a4d; --q-cardio: #4cc9f0; --q-technique: #b794f6; --q-force: #ff9142; --q-mental: #5eead4; --q-mobilite: #8bd17c; --q-recup: #94a3b8; --phase-work: #ff7a45; --phase-rest: #4cc9f0; --phase-final: #ffd23f; --display: 'Barlow Condensed', system-ui, sans-serif; }
 
 /* Garde-fous contre le glissement horizontal (WebKit iPhone). */
-html, body { overflow-x: hidden; overscroll-behavior-x: none; max-width: 100%; }
+html, body { overflow-x: hidden; overscroll-behavior-x: none; max-width: 100%; touch-action: pan-y pinch-zoom; }
+input::-webkit-date-and-time-value { min-width: 0; text-align: left; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { margin: 0; background: var(--canvas); color: var(--text); caret-color: var(--accent); font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 18px; line-height: 1.4; }
 ::selection { background: rgba(245, 209, 66, 0.35); color: var(--text); }
