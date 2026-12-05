@@ -315,13 +315,14 @@ describe('Douleur autre : note', () => {
 })
 
 describe('Mobilité du matin (Accueil)', () => {
-  it('une rangée discrète vers MOB1, puis cochée une fois la routine notée', async () => {
+  it('une rangée vers la page Mobilité avec la version conseillée, puis cochée une fois la routine notée', async () => {
     const profile = { ...defaultProfile('2026-11-29'), startDate: '2026-12-01' }
     const store = createMemoryStore({ profile, checks: [check()] })
     const { unmount } = render(<App store={store} today={TUE} />)
     const row = (await screen.findByTestId('mobilite')) as HTMLAnchorElement
-    expect(row.getAttribute('href')).toBe('#/seance/MOB1?vf=1')
-    expect(row.textContent).toMatch(/Jour 1/)
+    expect(row.getAttribute('href')).toBe('#/mobilite')
+    expect(row.textContent).toMatch(/Quotidienne conseillée/)
+    expect(row.textContent).toMatch(/\d+ min/)
     expect(screen.getByText('Commencer')).toBeTruthy()
     unmount()
     const done = createMemoryStore({
@@ -331,7 +332,7 @@ describe('Mobilité du matin (Accueil)', () => {
     })
     render(<App store={done} today={TUE} />)
     const row2 = await screen.findByTestId('mobilite')
-    expect(row2.tagName).toBe('P')
+    expect(row2.getAttribute('href')).toBe('#/mobilite')
     expect(row2.textContent).toMatch(/faite/)
   })
 })

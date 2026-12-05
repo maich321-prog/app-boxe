@@ -118,6 +118,29 @@ describe.each(Object.keys(factories))('Store contract (%s)', (kind) => {
     expect(await store.listTests()).toEqual([test2])
   })
 
+  it('round-trips mobility tests and mobility details of a log, through a backup too', async () => {
+    const mt = { id: 'm1', date: '2026-12-05', results: { genou_mur: { g: 9, d: 11 }, squat: { v: 2 } } }
+    const ml: SessionLog = { ...log, id: 'mob1', templateCode: 'MOBQ', durationMin: 12, rpe: 2,
+      mob: { version: 'quotidienne', level: 1, done: ['cars_cou'], total: 8, ease: 4, control: 3, hard: ['cars_hanche'], note: 'raide' } }
+    await store.saveMobTest(mt)
+    await store.saveLog(ml)
+    expect(await store.listMobTests()).toEqual([mt])
+    const json = await store.exportBackup()
+    expect(JSON.parse(json).mobTests).toEqual([mt])
+    const other = await factories[kind]()
+    expect(await other.importBackup(json)).toEqual({ ok: true })
+    expect(await other.listMobTests()).toEqual([mt])
+    expect((await other.listLogs()).find((l) => l.id === 'mob1')?.mob?.version).toBe('quotidienne')
+    await other.deleteMobTest('m1')
+    expect(await other.listMobTests()).toEqual([])
+  })
+
+  it('refuses a backup with a broken mobility test, keeps old ones without the list', async () => {
+    expect((await store.importBackup(B({ mobTests: [{ id: 'x', date: 'hier', results: {} }] }))).ok).toBe(false)
+    expect(await store.importBackup(B({}))).toEqual({ ok: true })
+    expect(await store.listMobTests()).toEqual([])
+  })
+
   it('export includes tests and import restores them', async () => {
     await store.saveTest(test1)
     await store.saveTest(test2)
@@ -206,6 +229,26 @@ describe.each(Object.keys(factories))('Store contract (%s)', (kind) => {
   })
 })
 
+describe('IndexedDB migration v2 → v3', () => {
+  it('keeps the fitness tests and adds the mobility tests store', async () => {
+    const name = 'test-db-migration-v3'
+    const v2 = await idbOpen(name, 2, {
+      upgrade(db) {
+        db.createObjectStore('profile')
+        db.createObjectStore('checks', { keyPath: 'date' })
+        db.createObjectStore('logs', { keyPath: 'id' })
+        db.createObjectStore('events', { keyPath: 'id' })
+        db.createObjectStore('tests', { keyPath: 'id' })
+      },
+    })
+    await v2.put('tests', test1)
+    v2.close()
+    const store = await createIdbStore(name)
+    expect(await store.listTests()).toEqual([test1])
+    expect(await store.listMobTests()).toEqual([])
+  })
+})
+
 describe('IndexedDB migration v1 → v2', () => {
   it('keeps existing data and adds the tests store', async () => {
     const name = 'test-db-migration'
@@ -247,7 +290,7 @@ describe('replaceAll atomicity (bypassing validation)', () => {
   it('leaves existing data untouched when a put throws on an invalid key', async () => {
     const d = await openDB('test-db-atomic')
     await saveLog(d, log)
-    const bad = { profile: undefined, checks: [], logs: [{ ...log, id: null } as never], events: [], tests: [] }
+    const bad = { profile: undefined, checks: [], logs: [{ ...log, id: null } as never], events: [], tests: [], mobTests: [] }
     await expect(replaceAll(d, bad)).rejects.toBeDefined()
     expect((await readAll(d)).logs).toEqual([log])
   })

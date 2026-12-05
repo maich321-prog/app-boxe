@@ -3,6 +3,7 @@ import { addDays, toLocalISO } from '../domain/dates'
 import type { Profile } from '../domain/types'
 import { defaultProfile } from '../storage/db'
 import type { Store } from '../storage/store'
+import { Mobility, MobilitySession, MobilityTestForm } from './Mobility'
 import { MorningForm } from './MorningForm'
 import { Session } from './Session'
 import { LogForm } from './LogForm'
@@ -27,10 +28,12 @@ function TabBar({ route }: { route: string }) {
       {label}
     </a>
   )
-  const isToday = route !== '/semaine' && route !== '/reglages'
+  const isMob = route.startsWith('/mobilite')
+  const isToday = route !== '/semaine' && route !== '/reglages' && !isMob
   return (
     <nav class="tabbar" aria-label="Onglets">
       {tab('#/', "Aujourd'hui", isToday)}
+      {tab('#/mobilite', 'Mobilité', isMob)}
       {tab('#/semaine', 'Semaine', route === '/semaine')}
       {tab('#/reglages', 'Réglages', route === '/reglages')}
     </nav>
@@ -115,7 +118,10 @@ export function App({ store, today }: { store: Store; today?: string }) {
         origin={o === 'club' || o === 'solo' ? o : undefined}
       />
     )
-  } else if (route === '/test') screen = <Tests today={day} />
+  } else if (route === '/mobilite/bilan') screen = <MobilityTestForm today={day} />
+  else if (route.startsWith('/mobilite/seance')) screen = <MobilitySession key={route} profile={profile} today={day} query={route.split('?')[1] ?? ''} />
+  else if (route === '/mobilite' || route.startsWith('/mobilite?')) screen = <Mobility key={route} profile={profile} today={day} onProfile={setProfile} query={route.split('?')[1] ?? ''} />
+  else if (route === '/test') screen = <Tests today={day} />
   else if (route === '/semaine') screen = <Week profile={profile} today={day} />
   else screen = <Today profile={profile} today={day} />
 

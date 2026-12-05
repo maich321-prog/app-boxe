@@ -4,6 +4,7 @@ import type {
   FitnessTest,
   ISODate,
   MedicalEvent,
+  MobilityTest,
   MorningCheck,
   Profile,
   SessionLog,
@@ -17,6 +18,7 @@ interface BoxeSchema extends DBSchema {
   logs: { key: string; value: SessionLog }
   events: { key: string; value: MedicalEvent }
   tests: { key: string; value: FitnessTest }
+  mobTests: { key: string; value: MobilityTest }
 }
 
 export type DB = IDBPDatabase<BoxeSchema>
@@ -27,6 +29,7 @@ export interface AllData {
   logs: SessionLog[]
   events: MedicalEvent[]
   tests: FitnessTest[]
+  mobTests: MobilityTest[]
 }
 
 const PROFILE_KEY = 'main'
@@ -61,7 +64,7 @@ export function defaultProfile(today: ISODate): Profile {
 }
 
 export function openDB(name: string = DEFAULT_DB_NAME): Promise<DB> {
-  return idbOpen<BoxeSchema>(name, 2, {
+  return idbOpen<BoxeSchema>(name, 3, {
     // Migrations cumulatives : les données des versions précédentes sont gardées.
     upgrade(db, oldVersion) {
       if (oldVersion < 1) {
@@ -71,6 +74,7 @@ export function openDB(name: string = DEFAULT_DB_NAME): Promise<DB> {
         db.createObjectStore('events', { keyPath: 'id' })
       }
       if (oldVersion < 2) db.createObjectStore('tests', { keyPath: 'id' })
+      if (oldVersion < 3) db.createObjectStore('mobTests', { keyPath: 'id' })
     },
     // Une version plus récente de l'app veut mettre la base à jour : on libère la base
     // et on recharge, pour ne jamais la bloquer (sinon l'autre fenêtre reste vide).
@@ -106,17 +110,24 @@ export const saveTest = async (db: DB, t: FitnessTest) => {
 }
 export const deleteTest = (db: DB, id: string) => db.delete('tests', id)
 
+export const listMobTests = (db: DB) => db.getAll('mobTests')
+export const saveMobTest = async (db: DB, t: MobilityTest) => {
+  await db.put('mobTests', t)
+}
+export const deleteMobTest = (db: DB, id: string) => db.delete('mobTests', id)
+
 export async function readAll(db: DB): Promise<AllData> {
-  const tx = db.transaction(['profile', 'checks', 'logs', 'events', 'tests'], 'readonly')
-  const [profile, checks, logs, events, tests] = await Promise.all([
+  const tx = db.transaction(['profile', 'checks', 'logs', 'events', 'tests', 'mobTests'], 'readonly')
+  const [profile, checks, logs, events, tests, mobTests] = await Promise.all([
     tx.objectStore('profile').get(PROFILE_KEY),
     tx.objectStore('checks').getAll(),
     tx.objectStore('logs').getAll(),
     tx.objectStore('events').getAll(),
     tx.objectStore('tests').getAll(),
+    tx.objectStore('mobTests').getAll(),
     tx.done,
   ])
-  return { profile, checks, logs, events, tests }
+  return { profile, checks, logs, events, tests, mobTests }
 }
 
 /**
@@ -124,7 +135,7 @@ export async function readAll(db: DB): Promise<AllData> {
  * A missing profile in `data` keeps the existing one.
  */
 export async function replaceAll(db: DB, data: AllData): Promise<void> {
-  const tx = db.transaction(['profile', 'checks', 'logs', 'events', 'tests'], 'readwrite')
+  const tx = db.transaction(['profile', 'checks', 'logs', 'events', 'tests', 'mobTests'], 'readwrite')
   tx.done.catch(() => {})
   try {
     const profile = tx.objectStore('profile')
@@ -132,6 +143,7 @@ export async function replaceAll(db: DB, data: AllData): Promise<void> {
     const logs = tx.objectStore('logs')
     const events = tx.objectStore('events')
     const tests = tx.objectStore('tests')
+    const mobTests = tx.objectStore('mobTests')
     const ops: Promise<unknown>[] = []
     // Swallow per-request rejections: a failure surfaces through the first
     // rejection (or a synchronous throw) and the abort below.
@@ -143,11 +155,13 @@ export async function replaceAll(db: DB, data: AllData): Promise<void> {
     q(logs.clear())
     q(events.clear())
     q(tests.clear())
+    q(mobTests.clear())
     if (data.profile) q(profile.put(data.profile, PROFILE_KEY))
     for (const c of data.checks) q(checks.put(c))
     for (const l of data.logs) q(logs.put(l))
     for (const e of data.events) q(events.put(e))
     for (const t of data.tests) q(tests.put(t))
+    for (const t of data.mobTests) q(mobTests.put(t))
     await Promise.all(ops)
   } catch (err) {
     try {

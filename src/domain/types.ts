@@ -23,6 +23,41 @@ export interface Profile {
   partnerAvailable: boolean
   /** Premier jour d'entraînement : rien n'est prévu ni supposé avant. */
   startDate?: ISODate
+  /** Mobilité du matin : niveau atteint (1 à 3) et depuis quand. */
+  mobLevel?: MobLevel
+  mobLevelSince?: ISODate
+}
+
+export type MobVersion = 'express' | 'quotidienne' | 'approfondie'
+export type MobLevel = 1 | 2 | 3
+
+/** Détail d'une routine de mobilité du matin (rangé dans SessionLog.mob). */
+export interface MobSession {
+  version: MobVersion
+  level: MobLevel
+  /** Exercices cochés (ids) et nombre d'exercices prévus. */
+  done: string[]
+  total: number
+  /** Après la routine : 1 = très raide, 5 = très libre. */
+  ease?: 1 | 2 | 3 | 4 | 5
+  /** Contrôle ressenti : 1 = je compense partout, 5 = chaque articulation bouge seule. */
+  control?: 1 | 2 | 3 | 4 | 5
+  /** Exercices difficiles (ids). */
+  hard?: string[]
+  note?: string
+}
+
+/** Bilan de mobilité : un résultat par test (g = gauche, d = droite, v = valeur unique). */
+export interface MobResult {
+  g?: number
+  d?: number
+  v?: number
+}
+export interface MobilityTest {
+  id: string
+  date: ISODate
+  results: Record<string, MobResult>
+  note?: string
 }
 
 export interface PainEntry {
@@ -66,6 +101,7 @@ export interface SessionLog {
   pains: PainEntry[]
   estimated?: boolean
   overrideOfLight?: Light
+  mob?: MobSession
 }
 
 export interface MedicalEvent {

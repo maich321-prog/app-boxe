@@ -15,6 +15,7 @@ export function serializeBackup(data: AllData, now: Date = new Date()): string {
       logs: data.logs,
       events: data.events,
       tests: data.tests,
+      mobTests: data.mobTests,
     },
     null,
     2,
@@ -62,6 +63,17 @@ const checkOk = shaped({
   busyDay: bool,
   pains: arr(pain),
 })
+const level = (v: unknown) => v === 1 || v === 2 || v === 3
+const mobOk = shaped({
+  version: oneOf('express', 'quotidienne', 'approfondie'),
+  level,
+  done: arr(str),
+  total: num,
+  ease: opt(range(1, 5)),
+  control: opt(range(1, 5)),
+  hard: opt(arr(str)),
+  note: opt((v) => typeof v === 'string'),
+})
 const logOk = shaped({
   id: str,
   date,
@@ -74,6 +86,14 @@ const logOk = shaped({
   pains: arr(pain),
   estimated: opt(bool),
   overrideOfLight: opt(oneOf('vert', 'orange', 'rouge', 'inconnu')),
+  mob: opt(mobOk),
+})
+const mobResultOk = shaped({ g: opt(num), d: opt(num), v: opt(num) })
+const mobTestOk = shaped({
+  id: str,
+  date,
+  results: (v) => isObj(v) && Object.values(v).every(mobResultOk),
+  note: opt((v) => typeof v === 'string'),
 })
 const eventOk = shaped({
   id: str,
@@ -102,6 +122,8 @@ const profileOk = shaped({
   shoulderRestriction: bool,
   partnerAvailable: bool,
   startDate: opt(date),
+  mobLevel: opt(level),
+  mobLevelSince: opt(date),
 })
 
 function listError(v: unknown, ok: (x: unknown) => boolean, label: string): string | null {
@@ -135,7 +157,9 @@ export function parseBackup(
     listError(raw.logs, logOk, 'logs') ??
     listError(raw.events, eventOk, 'events') ??
     // Les sauvegardes d'avant les tests physiques n'ont pas cette liste.
-    (raw.tests === undefined ? null : listError(raw.tests, testOk, 'tests'))
+    (raw.tests === undefined ? null : listError(raw.tests, testOk, 'tests')) ??
+    // Ni celles d'avant les bilans de mobilité.
+    (raw.mobTests === undefined ? null : listError(raw.mobTests, mobTestOk, 'mobTests'))
   if (err) return { ok: false, error: err }
   return {
     ok: true,
@@ -145,6 +169,7 @@ export function parseBackup(
       logs: raw.logs as AllData['logs'],
       events: raw.events as AllData['events'],
       tests: (raw.tests ?? []) as AllData['tests'],
+      mobTests: (raw.mobTests ?? []) as AllData['mobTests'],
     },
   }
 }
