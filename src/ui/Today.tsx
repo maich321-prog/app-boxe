@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { addDays, daysBetween, formatDateFR, weekdayOf } from '../domain/dates'
 import { FITNESS_KINDS, formatDelta, formatValue, homeStats, latestWithDelta } from '../domain/fitness'
-import { isMobilityLog, trainingLogs } from '../domain/mobility'
-import { buildRoutine, levelAdvice, priorityZones, suggestVersion, VERSION_LABEL } from '../domain/mobilityPlan'
+import { trainingLogs } from '../domain/mobility'
 import { planDay, type DayPlan } from '../domain/planner'
 import { trainingStreak } from '../domain/streak'
 import type { FitnessKind, FitnessTest, Light, MorningCheck, Profile, SessionLog } from '../domain/types'
@@ -10,7 +9,7 @@ import { weightStatus } from '../domain/weight'
 import { lastBackupDate } from '../storage/backup'
 import { TEMPLATES } from '../library/templates'
 import { DAY_LETTERS, DAY_NAMES, longDate, shortDate } from './format'
-import { IconArrow, IconCheck, IconChevron, IconTheme, QUALITY_LABEL } from './icons'
+import { IconArrow, IconChevron, IconTheme, QUALITY_LABEL } from './icons'
 import { LOAD_ERROR, useStore } from './storeContext'
 import { nextTheme, THEME_LABEL, useTheme } from './theme'
 
@@ -21,8 +20,6 @@ interface Loaded {
   weight: ReturnType<typeof weightStatus>
   logs: SessionLog[]
   tests: FitnessTest[]
-  mobMinutes: number
-  mobVersion: string
 }
 
 const STATUS_WORD: Record<Light, string> = { vert: 'En forme', orange: 'Prudence', rouge: 'Repos', inconnu: 'Pas de bilan' }
@@ -103,22 +100,18 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
   useEffect(() => {
     let cancelled = false
     ;(async () => {
-      const [checks, logs, events, tests, mobTests] = await Promise.all([
+      const [checks, logs, events, tests] = await Promise.all([
         store.listChecks(),
         store.listLogs(),
         store.listEvents(),
         store.listTests(),
-        store.listMobTests(),
       ])
       const check = checks.find((c) => c.date === today)
       const plan = planDay({ today, profile, check, checks, logs, events })
       const weight = weightStatus(profile, checks, today)
       const sd = profile.startDate
       const preview = sd && today < sd ? planDay({ today: sd, profile, check: undefined, checks, logs, events }) : null
-      const sug = suggestVersion(today, profile, check, weekdayOf(today))
-      const adv = levelAdvice(today, profile, logs, mobTests)
-      const mob = buildRoutine(sug.version, adv.level, { ease: !!adv.ease, priorities: priorityZones(mobTests).map((p) => p.zone) })
-      if (!cancelled) setData({ plan, preview, check, weight, logs, tests, mobMinutes: mob.minutes, mobVersion: VERSION_LABEL[sug.version] })
+      if (!cancelled) setData({ plan, preview, check, weight, logs, tests })
     })().catch(() => {
       if (!cancelled) setError(true)
     })
@@ -135,7 +128,7 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
   )
   if (error) return <section class="home">{header}<p class="banner error" role="alert">{LOAD_ERROR}</p></section>
   if (!data) return <section class="home">{header}<p class="muted" style="margin-top:22px">Chargement…</p></section>
-  const { plan, preview, check, weight, logs, tests, mobMinutes, mobVersion } = data
+  const { plan, preview, check, weight, logs, tests } = data
   const startDate = profile.startDate ?? ''
   const beforeStart = startDate !== '' && today < startDate
   const noOpposition = plan.locks.some((l) => l.kind === 'aucune_boxe' || l.kind === 'aucune_opposition')
@@ -151,7 +144,6 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
   const [a, b] = plan.options
   const tplA = a ? TEMPLATES[a.templateCode] : undefined
   const [runKind, powerKind] = homeStats(tests)
-  const mobDone = logs.some((l) => l.date === today && isMobilityLog(l))
 
   return (
     <section class="home">
@@ -192,23 +184,6 @@ export function Today({ profile, today }: { profile: Profile; today: string }) {
           <span>Faire mon bilan (30 s)</span>
           <IconArrow />
         </a>
-      )}
-
-      {!beforeStart && (
-        mobDone ? (
-          <a class="row mob done" data-testid="mobilite" href="#/mobilite">
-            <span>Mobilité du matin faite</span>
-            <span class="end"><IconCheck size={18} /></span>
-          </a>
-        ) : (
-          <a class="row mob" data-testid="mobilite" href="#/mobilite">
-            <span>
-              Mobilité du matin
-              <small>{mobVersion} conseillée</small>
-            </span>
-            <span class="end">{mobMinutes} min<IconChevron size={18} /></span>
-          </a>
-        )
       )}
 
       {beforeStart && preview?.options[0] && (

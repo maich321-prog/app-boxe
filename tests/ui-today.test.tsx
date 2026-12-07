@@ -314,25 +314,14 @@ describe('Douleur autre : note', () => {
   })
 })
 
-describe('Mobilité du matin (Accueil)', () => {
-  it('une rangée vers la page Mobilité avec la version conseillée, puis cochée une fois la routine notée', async () => {
+describe('Mobilité : partie dans l’app Articule', () => {
+  it('plus d’onglet ni de rangée Mobilité ; un vieux lien #/mobilite ramène à l’accueil', async () => {
     const profile = { ...defaultProfile('2026-11-29'), startDate: '2026-12-01' }
-    const store = createMemoryStore({ profile, checks: [check()] })
-    const { unmount } = render(<App store={store} today={TUE} />)
-    const row = (await screen.findByTestId('mobilite')) as HTMLAnchorElement
-    expect(row.getAttribute('href')).toBe('#/mobilite')
-    expect(row.textContent).toMatch(/Quotidienne conseillée/)
-    expect(row.textContent).toMatch(/\d+ min/)
-    expect(screen.getByText('Commencer')).toBeTruthy()
-    unmount()
-    const done = createMemoryStore({
-      profile,
-      checks: [check()],
-      logs: [{ id: 'm', date: TUE, origin: 'solo', templateCode: 'MOB1', durationMin: 10, rpe: 2, pains: [] }],
-    })
-    render(<App store={done} today={TUE} />)
-    const row2 = await screen.findByTestId('mobilite')
-    expect(row2.getAttribute('href')).toBe('#/mobilite')
-    expect(row2.textContent).toMatch(/faite/)
+    location.hash = '#/mobilite'
+    render(<App store={createMemoryStore({ profile, checks: [check()] })} today={TUE} />)
+    await screen.findByText('Commencer')
+    expect(screen.queryByRole('link', { name: 'Mobilité' })).toBeNull()
+    expect(screen.queryByTestId('mobilite')).toBeNull()
+    expect(screen.getAllByRole('link').filter((a) => a.closest('.tabbar')).map((a) => a.textContent)).toEqual(["Aujourd'hui", 'Semaine', 'Réglages'])
   })
 })
